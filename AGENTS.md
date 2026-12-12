@@ -2,11 +2,12 @@
 
 ## 项目定位
 
-本仓库是**公务员/事业单位考试 Agent Skills 合集**，不再包含代理、插件、命令或 OpenCode 配置。
+本仓库是**公务员/事业单位考试 Agent Skills 合集**，附带一个仅服务于维护者开发流程的项目内代理。除 `.opencode/agents/` 外，不再包含插件、命令或其它 OpenCode 配置。
 
 - 面向用户的唯一真源是 `skills/`。
-- 用户只需要复制/安装 `skills/<技能名>/`，不需要 `tools/`、`.github/`、`package.json`、`docs/`。
+- 用户只需要复制/安装 `skills/<技能名>/`，不需要 `tools/`、`.opencode/`、`.github/`、`package.json`、`docs/`。
 - `tools/` 只用于维护者构建 vendor 产物、校验和测试，不随技能运行。
+- `.opencode/agents/` 只用于维护者开发技能与文档，不随技能分发，也不得成为任何技能的依赖。
 
 ## 目录结构
 
@@ -24,11 +25,15 @@ tools/                       # 仓库内部工具，不随技能分发
   build-vendor.mjs           # 重新打包 vendor
   validate.mjs               # 规范 / 自包含校验
   run-tests.mjs              # 测试运行器
+.opencode/agents/            # 维护者代理，不随技能分发
+  gwy-skill-maintainer.md    # 技能与文档维护助手
 .github/workflows/           # 自动校验、tag、release
 docs/images/                 # README 支持作者图片
 ```
 
 ## 硬性约束
+
+以下约束针对 `skills/`。`.opencode/agents/` 属于维护者工具，不受技能规范约束，但不得被技能引用。
 
 违反以下任一条，`npm run validate` 直接报错。
 

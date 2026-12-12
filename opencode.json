@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "skills": {},
+  "permission": {
+    "*": "allow",
+    "deploy": "deny",
+    "deploy/**": "deny"
+  },
+  "mcp": {
+
+  }
+}
