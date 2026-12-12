@@ -143,7 +143,7 @@ function formatIdentity(identity) {
   return "未设置";
 }
 
-function migrateProfile(raw) {
+function migrateProfile(raw, fallbackId) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { status: "invalid", reason: "档案根节点必须是对象" };
   }
@@ -174,12 +174,15 @@ function migrateProfile(raw) {
     studyPlan = { content: raw.studyPlan.content, createdAt: raw.studyPlan.createdAt };
   }
 
+  const candidateId = typeof raw.id === "string" ? raw.id.trim() : "";
+  const safeId = /^[A-Za-z0-9._-]+$/.test(candidateId) && !candidateId.includes("..") ? candidateId : null;
+
   return {
     status: "ok",
     profile: {
       schemaVersion: 1,
       profileVersion: typeof raw.profileVersion === "number" ? raw.profileVersion : 0,
-      id: typeof raw.id === "string" && raw.id.trim() ? raw.id : randomUUID(),
+      id: safeId || (fallbackId && /^[A-Za-z0-9._-]+$/.test(fallbackId) ? fallbackId : randomUUID()),
       name: raw.name.trim(),
       createdAt: raw.createdAt,
       identity,
@@ -207,7 +210,7 @@ function listProfiles(root) {
       results.push({ status: "invalid", file, reason: "JSON 无法解析" });
       continue;
     }
-    const migrated = migrateProfile(raw);
+    const migrated = migrateProfile(raw, file.replace(/\.json$/i, ""));
     if (migrated.status !== "ok") {
       results.push({ status: migrated.status, file, reason: migrated.reason });
       continue;

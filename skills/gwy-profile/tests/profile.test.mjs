@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -54,6 +54,32 @@ test("profile create, check, stats, update, plan and overwrite", () => {
     const listed = run(root, ["list"]);
     assert.equal(listed.payload.ok, true);
     assert.equal(listed.payload.profiles.length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("legacy profile without id keeps the file stem as id", () => {
+  const root = mkdtempSync(join(tmpdir(), "gwy-profile-"));
+  try {
+    const usersDir = join(root, "data", "users");
+    mkdirSync(usersDir, { recursive: true });
+    writeFileSync(join(usersDir, "legacy.json"), JSON.stringify({
+      name: "旧用户",
+      createdAt: "2025-01-01T00:00:00.000Z",
+      examTypes: [],
+      region: null,
+      studyPlan: null,
+    }), "utf8");
+
+    const loaded = run(root, ["load", "--name", "旧用户"]);
+    assert.equal(loaded.payload.ok, true);
+    assert.equal(loaded.payload.profile.id, "legacy");
+
+    const updated = run(root, ["update", "--name", "旧用户", "--region", "北京"]);
+    assert.equal(updated.payload.ok, true);
+    assert.equal(updated.payload.profile.id, "legacy");
+    assert.equal(existsSync(join(usersDir, "legacy.json")), true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
