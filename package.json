@@ -1,0 +1,47 @@
+{
+  "name": "ai-agent-gwy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "公务员/事业单位考试通用 Agent Skills 合集。可通过 npx skills add 安装到任意支持 Agent Skills 规范的 AI 代理。",
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "agent-skills",
+    "skills",
+    "civil-service-exam",
+    "guokao",
+    "shengkao",
+    "xingce",
+    "shenlun",
+    "claude-code",
+    "codex",
+    "cursor",
+    "opencode",
+    "gemini-cli"
+  ],
+  "scripts": {
+    "validate": "node tools/validate.mjs",
+    "test": "node tools/run-tests.mjs",
+    "check": "node tools/validate.mjs && node tools/run-tests.mjs",
+    "build:vendor": "node tools/build-vendor.mjs"
+  },
+  "devDependencies": {
+    "chart.js": "^4.5.1",
+    "cheerio": "^1.2.0",
+    "d3": "^7.9.0",
+    "esbuild": "^0.28.2",
+    "katex": "^0.16.45",
+    "marked": "^15.0.0",
+    "marked-katex-extension": "^5.1.8",
+    "markmap-lib": "^0.18.12",
+    "markmap-toolbar": "^0.18.12",
+    "markmap-view": "^0.18.12",
+    "mermaid": "^11.14.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

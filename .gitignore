@@ -2,3 +2,9 @@
 node_modules
 **/data
 output
+.cache
+.tmp
+dist
+*.log
+.DS_Store
+Thumbs.db

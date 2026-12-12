@@ -1,0 +1,58 @@
+name: release-tag
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ !contains(github.ref_name, '-build.') }}
+    name: Validate and publish official release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build vendored renderer and runtime assets
+        run: npm run build:vendor
+
+      - name: Validate skills and run tests
+        run: npm run check
+
+      - name: Package skills
+        run: |
+          mkdir -p dist
+          git archive --format=zip --output=dist/ai-agent-gwy-skills.zip HEAD skills README.md LICENSE
+
+      - name: Publish official release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber dist/ai-agent-gwy-skills.zip
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --target "$GITHUB_SHA" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes \
+              dist/ai-agent-gwy-skills.zip
+          fi
