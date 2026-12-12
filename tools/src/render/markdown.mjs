@@ -60,17 +60,20 @@ const QUESTION_MARKER_RE = /(?:【(?:例题|题目|练习|真题|考题)】|(?<!
 const OPTION_LINE_RE = /^[A-D][.．、)\s]/;
 const ANSWER_LINE_RE = /(?:正确答案[：:]\s*[A-D]|答案[：:]\s*[A-D]|选\s*[A-D])/;
 const DETAILS_OPEN_RE = /<details[\s>]/;
-const EXAM_QUESTION_RE = /data-exam-question/;
+const EXAM_QUESTION_TAG_RE = /<(?:section|div)\b[^>]*\bdata-exam-question\b/i;
 
 function autoWrapQuestions(html) {
-  if (EXAM_QUESTION_RE.test(html)) return html;
-  if (!QUESTION_MARKER_RE.test(html) && !OPTION_LINE_RE.test(html)) return html;
+  if (EXAM_QUESTION_TAG_RE.test(html)) return html;
+  if (!QUESTION_MARKER_RE.test(html)) return html;
 
   const lines = html.split("\n");
   const result = [];
   let inQuestion = false;
+  let inPre = false;
   let questionLines = [];
   let foundOptions = false;
+  let foundAnswer = false;
+  let detailsDepth = 0;
 
   function flushQuestion() {
     if (inQuestion && questionLines.length > 0) {
@@ -83,7 +86,15 @@ function autoWrapQuestions(html) {
         if (insideDetails) {
           body = `${questionPart}\n${answerPart}`;
         } else {
-          body = `${questionPart}\n<details>\n<summary>点击查看答案与解析</summary>\n\n${answerPart}\n\n</details>`;
+          let questionHtml = questionPart.replace(/\s+$/, "");
+          if (/<p[\s>]/i.test(questionHtml) && !/<\/p>\s*$/i.test(questionHtml)) {
+            questionHtml = `${questionHtml}</p>`;
+          }
+          let answerHtml = answerPart.replace(/^\s+/, "");
+          if (!/^<(?:p|details|ul|ol|table|blockquote|pre|h[1-6])[\s>]/i.test(answerHtml)) {
+            answerHtml = `<p>${answerHtml}`;
+          }
+          body = `${questionHtml}\n<details>\n<summary>点击查看答案与解析</summary>\n\n${answerHtml}\n\n</details>`;
         }
       } else {
         body = questionLines.join("\n");
@@ -95,13 +106,28 @@ function autoWrapQuestions(html) {
     questionLines = [];
     inQuestion = false;
     foundOptions = false;
+    foundAnswer = false;
+    detailsDepth = 0;
   }
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const trimmed = line.trim();
 
-    if (EXAM_QUESTION_RE.test(trimmed)) {
+    if (inPre) {
+      result.push(line);
+      if (/<\/pre\s*>/i.test(line)) inPre = false;
+      continue;
+    }
+
+    if (/<pre[\s>]/i.test(line)) {
+      flushQuestion();
+      result.push(line);
+      if (!/<\/pre\s*>/i.test(line)) inPre = true;
+      continue;
+    }
+
+    if (EXAM_QUESTION_TAG_RE.test(trimmed)) {
       flushQuestion();
       result.push(line);
       continue;
@@ -115,26 +141,47 @@ function autoWrapQuestions(html) {
 
     const isQuestionStart = QUESTION_MARKER_RE.test(trimmed);
     const isOptionLine = OPTION_LINE_RE.test(trimmed);
+    const openDetails = (line.match(/<details\b/gi) || []).length;
+    const closeDetails = (line.match(/<\/details\s*>/gi) || []).length;
+    detailsDepth = Math.max(0, detailsDepth + openDetails - closeDetails);
 
     if (isQuestionStart && inQuestion) {
       flushQuestion();
     }
 
-    if (!inQuestion && (isQuestionStart || isOptionLine)) {
+    if (!inQuestion && isQuestionStart) {
       inQuestion = true;
       questionLines = [line];
-      if (isOptionLine) foundOptions = true;
       continue;
     }
 
     if (inQuestion) {
-      if (isOptionLine) foundOptions = true;
-      if (trimmed === "" && foundOptions && i + 1 < lines.length) {
-        const nextTrimmed = lines[i + 1].trim();
-        if (ANSWER_LINE_RE.test(nextTrimmed) || DETAILS_OPEN_RE.test(nextTrimmed) || QUESTION_MARKER_RE.test(nextTrimmed) || /^<h[1-6]/.test(nextTrimmed)) {
-          questionLines.push(line);
+      if (detailsDepth === 0 && foundAnswer && /^<p[\s>]/i.test(trimmed)) {
+        const isExplanationParagraph = /^(?:<[^>]+>\s*)*(?:解析|分析|详解)/.test(trimmed);
+        if (!isExplanationParagraph) {
           flushQuestion();
+          result.push(line);
           continue;
+        }
+      }
+      if (isOptionLine) foundOptions = true;
+      if (ANSWER_LINE_RE.test(trimmed)) foundAnswer = true;
+      if (trimmed === "") {
+        const nextTrimmed = i + 1 < lines.length ? lines[i + 1].trim() : "";
+        if (foundAnswer) {
+          const nextIsExplanation = /^(?:<[^>]+>\s*)*(?:解析|分析|详解)/.test(nextTrimmed);
+          if (detailsDepth === 0 && !nextIsExplanation) {
+            questionLines.push(line);
+            flushQuestion();
+            continue;
+          }
+        }
+        if (foundOptions && nextTrimmed) {
+          if (ANSWER_LINE_RE.test(nextTrimmed) || DETAILS_OPEN_RE.test(nextTrimmed) || QUESTION_MARKER_RE.test(nextTrimmed) || /^<h[1-6]/.test(nextTrimmed)) {
+            questionLines.push(line);
+            flushQuestion();
+            continue;
+          }
         }
       }
       questionLines.push(line);
@@ -221,7 +268,7 @@ export async function renderMarkdown(content) {
       heading({ tokens, depth }) {
         const text = extractTokenText(tokens || []);
         const id = makeSlug(text, usedIds);
-        toc.push({ depth, text, id });
+        if (depth >= 2) toc.push({ depth, text, id });
         return `<h${depth} id="${escapeHtml(id)}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
       },
     },
@@ -230,7 +277,7 @@ export async function renderMarkdown(content) {
   const rawHtml = marked.parse(content);
   const html = autoWrapQuestions(rawHtml);
   features.hasKatex = html.includes('class="katex');
-  features.hasScratchpad = html.includes("data-exam-question");
+  features.hasScratchpad = EXAM_QUESTION_TAG_RE.test(html);
 
   return { html, toc, features };
 }

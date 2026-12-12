@@ -17,7 +17,7 @@ function isPathWithinRoot(filePath, root) {
 }
 
 export function isBlockedHostname(hostname) {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
 
   if (h === "localhost") return true;
   if (h.endsWith(".localhost")) return true;
@@ -37,6 +37,9 @@ export function isBlockedHostname(hostname) {
 
   if (h.startsWith("fe80:") || h.startsWith("[fe80:")) return true;
   if (/^f[cd]/.test(h) || h.startsWith("[fc") || h.startsWith("[fd")) return true;
+
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(h);
+  if (mapped && isBlockedHostname(mapped[1])) return true;
 
   return false;
 }
@@ -93,7 +96,7 @@ async function tryFetchUrl(url, method, timeout) {
   const timer = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const response = await fetch(url, { method, signal: controller.signal, redirect: "follow" });
+    const response = await safeFetch(url, { method, signal: controller.signal });
     if (response.ok) return { ok: true, reason: "" };
     return { ok: false, reason: `HTTP ${response.status}` };
   } catch (error) {
@@ -107,6 +110,33 @@ async function tryFetchUrl(url, method, timeout) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+function normalizeRemoteUrl(url) {
+  const trimmed = String(url).trim();
+  return trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+}
+
+export async function safeFetch(url, options = {}) {
+  const maxRedirects = Number.isInteger(options.maxRedirects) ? options.maxRedirects : 5;
+  const { maxRedirects: _ignored, ...fetchOptions } = options;
+  let current = normalizeRemoteUrl(url);
+
+  for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
+    const safety = validateRemoteUrlSafety(current);
+    if (!safety.safe) throw new Error(safety.reason);
+
+    const response = await fetch(current, { ...fetchOptions, redirect: "manual" });
+    if (!REDIRECT_STATUSES.has(response.status)) return response;
+
+    const location = response.headers.get("location");
+    if (!location) return response;
+    current = new URL(location, current).href;
+  }
+
+  throw new Error("重定向次数过多或循环");
 }
 
 async function checkReachability(url, timeout) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 
 import { renderToHtmlBundle } from "./vendor/renderer.bundle.mjs";
 
@@ -76,7 +76,12 @@ function main() {
     ? options.title.trim()
     : titleFromStem(basename(inputPath, ".md"));
   const outputDir = options.out ? resolve(root, options.out) : join(root, "output");
-  const runtimeMode = options.assets === "cdn" ? "cdn" : "bundle";
+  const assetsMode = options.assets === undefined ? "bundle" : String(options.assets);
+  if (assetsMode !== "bundle" && assetsMode !== "cdn") {
+    fail("--assets 只能是 bundle 或 cdn");
+    return;
+  }
+  const runtimeMode = assetsMode;
   const validateRemote = options["no-remote-check"] !== true;
 
   renderToHtmlBundle({
@@ -86,6 +91,7 @@ function main() {
     safeTitle: title,
     runtimeMode,
     validateRemote,
+    contentBaseDir: dirname(inputPath),
   })
     .then((result) => {
       out({

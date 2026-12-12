@@ -7,7 +7,7 @@ const REGIONS = [
   "北京", "天津", "上海", "重庆", "河北", "山西", "辽宁", "吉林", "黑龙江",
   "江苏", "浙江", "安徽", "福建", "江西", "山东", "河南", "湖北", "湖南",
   "广东", "海南", "四川", "贵州", "云南", "陕西", "甘肃", "青海", "台湾",
-  "内蒙古", "广西", "西藏", "宁夏", "新疆",
+  "内蒙古", "广西", "西藏", "宁夏", "新疆", "香港", "澳门",
 ];
 
 const EXAM_MAP = {
@@ -26,6 +26,14 @@ const EXAM_LABELS = {
 };
 
 const VALID_IDENTITIES = new Set(["working", "campus", "fulltime", "other"]);
+
+const IDENTITY_ALIASES = {
+  "在职": "working",
+  "应届": "campus",
+  "全职": "fulltime",
+  "全职备考": "fulltime",
+  "其他": "other",
+};
 
 function out(payload, code = 0) {
   process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
@@ -101,35 +109,47 @@ function readJson(path, fallback) {
   }
 }
 
-function normalizeExamTypes(raw) {
-  if (raw === undefined || raw === null || raw === "") return [];
+function normalizeExamTypes(raw, { strict = false } = {}) {
+  if (raw === undefined || raw === null || raw === "" || raw === "unset") return [];
   const values = Array.isArray(raw) ? raw : String(raw).split(",");
   const result = [];
   for (const value of values) {
     const key = String(value).trim();
+    if (!key) continue;
     const normalized = EXAM_MAP[key];
-    if (!normalized) continue;
+    if (!normalized) {
+      if (strict) {
+        throw new Error(`无效考试类型 "${key}"。可选：guokao、shengkao、shiyedanwei（或国考、省考、事业单位）`);
+      }
+      continue;
+    }
     if (!result.includes(normalized)) result.push(normalized);
   }
   return result;
 }
 
 function normalizeRegion(raw) {
-  if (raw === undefined || raw === null || raw === "") return null;
-  const value = String(raw).trim();
+  if (raw === undefined || raw === null || raw === "" || raw === "unset") return null;
+  if (raw === true) {
+    throw new Error("--region 需要提供省份名称；清空请写 --region unset");
+  }
+  const value = String(raw).trim()
+    .replace(/(?:省|市|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区)$/u, "");
   if (!REGIONS.includes(value)) {
-    throw new Error(`无效地区 "${value}"。可选：${REGIONS.join("、")}`);
+    throw new Error(`无效地区 "${raw}"。可选：${REGIONS.join("、")}`);
   }
   return value;
 }
 
 function normalizeIdentity(raw) {
   if (raw === undefined || raw === null || raw === "" || raw === "unset") return null;
-  const value = String(raw).trim();
-  if (!VALID_IDENTITIES.has(value)) {
-    throw new Error(`无效身份 "${value}"。可选：working、campus、fulltime、other、unset`);
+  if (raw === true) {
+    throw new Error("--identity 需要提供 working、campus、fulltime、other 或 unset");
   }
-  return value;
+  const value = String(raw).trim();
+  if (VALID_IDENTITIES.has(value)) return value;
+  if (IDENTITY_ALIASES[value]) return IDENTITY_ALIASES[value];
+  throw new Error(`无效身份 "${value}"。可选：working、campus、fulltime、other、unset`);
 }
 
 function normalizeTargetDate(raw) {
@@ -147,8 +167,8 @@ function normalizeTargetDate(raw) {
 }
 
 function normalizeDailyMinutes(raw) {
-  if (raw === undefined || raw === null || raw === "") return null;
-  if (raw === true) throw new Error("--daily-minutes 需要提供 15–720 之间的整数");
+  if (raw === undefined || raw === null || raw === "" || raw === "unset") return null;
+  if (raw === true) throw new Error("--daily-minutes 需要提供 15–720 之间的整数；清空请写 --daily-minutes unset");
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 15 || value > 720) {
     throw new Error(`无效每日时长 "${raw}"，请提供 15–720 之间的整数分钟`);
@@ -157,8 +177,8 @@ function normalizeDailyMinutes(raw) {
 }
 
 function normalizeGoal(raw) {
-  if (raw === undefined || raw === null || raw === "") return null;
-  if (raw === true) throw new Error("--goal 需要提供目标内容");
+  if (raw === undefined || raw === null || raw === "" || raw === "unset") return null;
+  if (raw === true) throw new Error("--goal 需要提供目标内容；清空请写 --goal unset");
   const value = String(raw).trim();
   if (!value) return null;
   if (value.length > 200) {
@@ -201,9 +221,20 @@ function migrateProfile(raw, fallbackId) {
 
   let examTypes;
   try {
-    examTypes = normalizeExamTypes(raw.examTypes ?? []);
+    examTypes = normalizeExamTypes(raw.examTypes ?? [], { strict: true });
   } catch (error) {
     return { status: "blocked", reason: error.message };
+  }
+
+  let identity = null;
+  if (raw.identity !== undefined && raw.identity !== null && raw.identity !== "") {
+    if (VALID_IDENTITIES.has(raw.identity)) {
+      identity = raw.identity;
+    } else if (IDENTITY_ALIASES[raw.identity]) {
+      identity = IDENTITY_ALIASES[raw.identity];
+    } else {
+      return { status: "blocked", reason: `无效身份 "${raw.identity}"` };
+    }
   }
 
   let region = null;
@@ -224,7 +255,6 @@ function migrateProfile(raw, fallbackId) {
     return { status: "blocked", reason: error.message };
   }
 
-  const identity = VALID_IDENTITIES.has(raw.identity) ? raw.identity : null;
   let studyPlan = null;
   if (raw.studyPlan && typeof raw.studyPlan === "object" && typeof raw.studyPlan.content === "string" && typeof raw.studyPlan.createdAt === "string") {
     studyPlan = { content: raw.studyPlan.content, createdAt: raw.studyPlan.createdAt };
@@ -342,11 +372,11 @@ function buildProfile(input) {
   return {
     schemaVersion: 2,
     profileVersion: 0,
-    id: randomUUID(),
+    id: input.id || randomUUID(),
     name: input.name.trim(),
     createdAt: new Date().toISOString(),
     identity: normalizeIdentity(input.identity),
-    examTypes: normalizeExamTypes(input.exam),
+    examTypes: normalizeExamTypes(input.exam, { strict: true }),
     region: normalizeRegion(input.region),
     targetDate: normalizeTargetDate(input.targetDate),
     dailyMinutes: normalizeDailyMinutes(input.dailyMinutes),
@@ -361,11 +391,6 @@ function saveProfile(root, profile) {
   const path = join(dir, `${profile.id}.json`);
   atomicWrite(path, JSON.stringify(profile, null, 2));
   return path;
-}
-
-function deleteProfile(root, profile) {
-  const path = join(usersDir(root), `${profile.id}.json`);
-  if (existsSync(path)) unlinkSync(path);
 }
 
 function summarize(profile) {
@@ -473,72 +498,80 @@ function main() {
           fail(action, `用户 "${name}" 不存在或当前不可用`);
           return;
         }
-        const profile = availability.profile;
+        const current = availability.profile;
+        const next = { ...current };
         const changes = [];
         const newName = typeof options["new-name"] === "string" ? options["new-name"].trim() : "";
 
-        if (newName && newName !== profile.name) {
+        if (newName && newName !== current.name) {
           const target = checkName(root, newName);
           if (target.status === "blocked") {
             fail(action, `新名字 "${newName}" 当前不可用：${target.reason}`);
             return;
           }
-          if (target.status === "existing" && target.profile.id !== profile.id) {
+          if (target.status === "existing" && target.profile.id !== current.id) {
             fail(action, `新名字 "${newName}" 已被其他用户使用`);
             return;
           }
-          const oldName = profile.name;
-          profile.name = newName;
+          next.name = newName;
           changes.push(`名字→${newName}`);
-          saveNameClaim(root, oldName, "released", null);
-          saveNameClaim(root, newName, "claimed", profile.id);
         }
 
         if (options.exam !== undefined) {
-          profile.examTypes = normalizeExamTypes(options.exam);
-          changes.push(`考试类型→${formatExamTypes(profile.examTypes)}`);
+          const examTypes = normalizeExamTypes(options.exam, { strict: true });
+          if (examTypes.join(",") !== current.examTypes.join(",")) {
+            next.examTypes = examTypes;
+            changes.push(`考试类型→${formatExamTypes(examTypes)}`);
+          }
         }
         if (options.region !== undefined) {
-          profile.region = normalizeRegion(options.region);
-          changes.push(`地区→${profile.region || "未设置"}`);
+          const region = normalizeRegion(options.region);
+          if (region !== current.region) {
+            next.region = region;
+            changes.push(`地区→${region || "未设置"}`);
+          }
         }
         if (options.identity !== undefined) {
           const identity = normalizeIdentity(options.identity);
-          if (identity !== profile.identity) {
-            profile.identity = identity;
+          if (identity !== current.identity) {
+            next.identity = identity;
             changes.push(`身份→${formatIdentity(identity)}`);
           }
         }
         if (options["target-date"] !== undefined) {
           const targetDate = normalizeTargetDate(options["target-date"]);
-          if (targetDate !== profile.targetDate) {
-            profile.targetDate = targetDate;
+          if (targetDate !== current.targetDate) {
+            next.targetDate = targetDate;
             changes.push(`考试日期→${formatTargetDate(targetDate)}`);
           }
         }
         if (options["daily-minutes"] !== undefined) {
           const dailyMinutes = normalizeDailyMinutes(options["daily-minutes"]);
-          if (dailyMinutes !== profile.dailyMinutes) {
-            profile.dailyMinutes = dailyMinutes;
+          if (dailyMinutes !== current.dailyMinutes) {
+            next.dailyMinutes = dailyMinutes;
             changes.push(`每日可投入→${formatDailyMinutes(dailyMinutes)}`);
           }
         }
         if (options.goal !== undefined) {
           const goal = normalizeGoal(options.goal);
-          if (goal !== profile.goal) {
-            profile.goal = goal;
+          if (goal !== current.goal) {
+            next.goal = goal;
             changes.push(`目标→${goal || "未设置"}`);
           }
         }
 
         if (changes.length === 0) {
-          out({ ok: true, action, status: "unchanged", message: "没有需要更新的字段", profile });
+          out({ ok: true, action, status: "unchanged", message: "没有需要更新的字段", profile: current });
           return;
         }
 
-        profile.profileVersion = (profile.profileVersion || 0) + 1;
-        saveProfile(root, profile);
-        out({ ok: true, action, status: "updated", message: `资料已更新：${changes.join("，")}`, profile });
+        next.profileVersion = (next.profileVersion || 0) + 1;
+        saveProfile(root, next);
+        if (next.name !== current.name) {
+          saveNameClaim(root, current.name, "released", null);
+          saveNameClaim(root, next.name, "claimed", next.id);
+        }
+        out({ ok: true, action, status: "updated", message: `资料已更新：${changes.join("，")}`, profile: next });
         return;
       }
       case "plan": {
@@ -558,13 +591,22 @@ function main() {
           return;
         }
         const profile = availability.profile;
+        const fullContent = content.trim();
         profile.studyPlan = {
-          content: content.trim().slice(0, 5000),
+          content: fullContent.slice(0, 5000),
           createdAt: new Date().toISOString(),
         };
         profile.profileVersion = (profile.profileVersion || 0) + 1;
         saveProfile(root, profile);
-        out({ ok: true, action, status: "saved", message: "学习计划已保存", profile });
+        const truncated = fullContent.length > 5000;
+        out({
+          ok: true,
+          action,
+          status: "saved",
+          message: truncated ? "学习计划已保存，但超过 5000 字的部分未保存" : "学习计划已保存",
+          truncated,
+          profile,
+        });
         return;
       }
       case "overwrite": {
@@ -573,8 +615,9 @@ function main() {
           fail(action, `用户 "${name}" 不存在，无法覆盖；请直接创建`);
           return;
         }
-        deleteProfile(root, availability.profile);
+        const current = availability.profile;
         const profile = buildProfile({
+          id: current.id,
           name,
           exam: options.exam,
           region: options.region,

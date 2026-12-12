@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -38,6 +38,11 @@ test("export markdown rejects path traversal and empty content", () => {
     assert.equal(empty.ok, false);
     assert.match(empty.error, /不能为空/);
     assert.equal(existsSync(join(root, "output")), false);
+
+    mkdirSync(join(root, "dir"));
+    const directory = run(root, ["--input", "dir"]);
+    assert.equal(directory.ok, false);
+    assert.match(directory.error, /不是文件/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -79,7 +79,23 @@ function main() {
       fail(`输入文件不存在：${inputPath}`);
       return;
     }
-    content = readFileSync(inputPath, "utf8");
+    let info;
+    try {
+      info = statSync(inputPath);
+    } catch (error) {
+      fail(`无法读取输入文件：${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (!info.isFile()) {
+      fail("输入路径不是文件");
+      return;
+    }
+    try {
+      content = readFileSync(inputPath, "utf8");
+    } catch (error) {
+      fail(`无法读取输入文件：${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
   } else if (typeof options.content === "string") {
     content = options.content;
   } else {

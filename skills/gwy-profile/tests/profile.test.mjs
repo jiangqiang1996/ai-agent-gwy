@@ -151,3 +151,119 @@ test("profile rejects invalid region and duplicate names", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("profile overwrite validates before replacing and keeps the same id", () => {
+  const root = mkdtempSync(join(tmpdir(), "gwy-profile-"));
+  try {
+    const created = run(root, ["create", "--name", "吴九", "--region", "广东", "--goal", "行测 70"]);
+    assert.equal(created.payload.ok, true);
+    const originalId = created.payload.profile.id;
+
+    const failed = run(root, ["overwrite", "--name", "吴九", "--region", "火星"]);
+    assert.equal(failed.payload.ok, false);
+    assert.match(failed.payload.error, /无效地区/);
+
+    const afterFailure = run(root, ["stats", "--name", "吴九"]);
+    assert.equal(afterFailure.payload.ok, true);
+    assert.equal(afterFailure.payload.profile.id, originalId);
+    assert.equal(afterFailure.payload.profile.region, "广东");
+    assert.equal(afterFailure.payload.profile.goal, "行测 70");
+
+    const overwritten = run(root, ["overwrite", "--name", "吴九", "--region", "江苏", "--exam", "shiyedanwei"]);
+    assert.equal(overwritten.payload.ok, true);
+    assert.equal(overwritten.payload.profile.id, originalId);
+    assert.equal(overwritten.payload.profile.region, "江苏");
+    assert.equal(overwritten.payload.profile.goal, null);
+    assert.deepEqual(overwritten.payload.profile.examTypes, ["shiyedanwei"]);
+
+    const listed = run(root, ["list"]);
+    assert.equal(listed.payload.profiles.length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("profile update validates all fields before saving a rename", () => {
+  const root = mkdtempSync(join(tmpdir(), "gwy-profile-"));
+  try {
+    run(root, ["create", "--name", "周十", "--region", "浙江"]);
+    const failed = run(root, [
+      "update",
+      "--name", "周十",
+      "--new-name", "周十一",
+      "--region", "火星",
+    ]);
+    assert.equal(failed.payload.ok, false);
+    assert.match(failed.payload.error, /无效地区/);
+
+    assert.equal(run(root, ["check", "--name", "周十"]).payload.status, "existing");
+    assert.equal(run(root, ["check", "--name", "周十一"]).payload.status, "available");
+    assert.equal(run(root, ["stats", "--name", "周十"]).payload.profile.region, "浙江");
+    assert.equal(run(root, ["list"]).payload.profiles.length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("profile validates exam types and clears fields with unset", () => {
+  const root = mkdtempSync(join(tmpdir(), "gwy-profile-"));
+  try {
+    const invalid = run(root, ["create", "--name", "郑十二", "--exam", "guokao,unknown"]);
+    assert.equal(invalid.payload.ok, false);
+    assert.match(invalid.payload.error, /无效考试类型/);
+    assert.equal(existsSync(join(root, "data", "users")), false);
+
+    const created = run(root, [
+      "create",
+      "--name", "郑十二",
+      "--exam", "国考,事业单位",
+      "--region", "福建省",
+      "--identity", "在职",
+      "--daily-minutes", "90",
+      "--goal", "行测 70",
+    ]);
+    assert.equal(created.payload.ok, true);
+    assert.deepEqual(created.payload.profile.examTypes, ["guokao", "shiyedanwei"]);
+    assert.equal(created.payload.profile.region, "福建");
+    assert.equal(created.payload.profile.identity, "working");
+
+    const cleared = run(root, [
+      "update",
+      "--name", "郑十二",
+      "--exam", "unset",
+      "--region", "unset",
+      "--identity", "unset",
+      "--daily-minutes", "unset",
+      "--goal", "unset",
+    ]);
+    assert.equal(cleared.payload.ok, true);
+    assert.deepEqual(cleared.payload.profile.examTypes, []);
+    assert.equal(cleared.payload.profile.region, null);
+    assert.equal(cleared.payload.profile.identity, null);
+    assert.equal(cleared.payload.profile.dailyMinutes, null);
+    assert.equal(cleared.payload.profile.goal, null);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("legacy Chinese identity is migrated instead of dropped", () => {
+  const root = mkdtempSync(join(tmpdir(), "gwy-profile-"));
+  try {
+    const usersDir = join(root, "data", "users");
+    mkdirSync(usersDir, { recursive: true });
+    writeFileSync(join(usersDir, "legacy-cn.json"), JSON.stringify({
+      name: "旧档案",
+      createdAt: "2025-01-01T00:00:00.000Z",
+      identity: "在职",
+      examTypes: ["guokao"],
+      region: "北京",
+    }), "utf8");
+
+    const loaded = run(root, ["load", "--name", "旧档案"]);
+    assert.equal(loaded.payload.ok, true);
+    assert.equal(loaded.payload.profile.identity, "working");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

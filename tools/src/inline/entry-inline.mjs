@@ -3,18 +3,39 @@ import { basename, dirname, join, normalize, resolve } from "node:path";
 import * as cheerio from "cheerio";
 
 import { buildManifest, expandCssTransitiveRefs } from "../render/manifest.mjs";
-import { validateResources } from "../render/validator.mjs";
+import { safeFetch, validateResources } from "../render/validator.mjs";
 
 function cssEscape(str) {
   return str.replace(/([\\"])/g, "\\$1");
 }
 
-function isDataUrl(src) {
-  return /^data:/i.test(src.trim());
+function isSkippableRef(src) {
+  return /^(?:data|blob|mailto|tel):/i.test(String(src).trim());
 }
 
 function isRemoteUrl(src) {
-  return /^https?:\/\//i.test(src.trim());
+  return /^(?:https?:)?\/\//i.test(src.trim());
+}
+
+function normalizeRemoteUrl(src) {
+  const trimmed = src.trim();
+  return trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+}
+
+function stripQueryAndHash(src) {
+  return src.replace(/[?#].*$/, "");
+}
+
+function escapeScriptClose(text) {
+  return text.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
+}
+
+function escapeStyleClose(text) {
+  return text.replace(/<\/style/gi, "<\\/style");
+}
+
+function localPathFor(src, baseDir) {
+  return normalize(resolve(baseDir, stripQueryAndHash(src).replace(/^[/\\]+/, "")));
 }
 
 async function readLocalAsBase64(filePath) {
@@ -55,7 +76,7 @@ async function fetchRemoteAsDataUrl(url, timeout) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const response = await fetch(url, { method: "GET", signal: controller.signal, redirect: "follow" });
+    const response = await safeFetch(normalizeRemoteUrl(url), { method: "GET", signal: controller.signal });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
@@ -86,25 +107,41 @@ function remoteDataUrl(url, cache, timeout) {
 }
 
 const CSS_URL_RE = /url\(\s*(['"]?)(.*?)\1\s*\)/g;
-const CSS_IMPORT_STRING_RE = /@import\s+(['"])(.*?)\1\s*;/g;
+const CSS_IMPORT_RE = /@import\s+(?:url\(\s*(['"]?)(.*?)\1\s*\)|(['"])(.*?)\3)\s*([^;]*);/g;
 
 function absoluteRef(urlStr, base) {
-  if (isRemoteUrl(urlStr)) return urlStr;
+  if (isRemoteUrl(urlStr)) return normalizeRemoteUrl(urlStr);
   if (isRemoteUrl(base)) return new URL(urlStr, base).href;
-  return normalize(resolve(base, urlStr.replace(/^[/\\]+/, "")));
+  return localPathFor(urlStr, base);
 }
 
-async function inlineCssRefs(cssText, base, localCache, remoteTimeout, visited = new Set()) {
-  const tasks = [];
-  const baseIsUrl = isRemoteUrl(base);
+async function fetchRemoteText(url, timeout) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await safeFetch(normalizeRemoteUrl(url), { signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-  for (const match of cssText.matchAll(CSS_IMPORT_STRING_RE)) {
-    const urlStr = match[2]?.trim();
-    if (!urlStr || isDataUrl(urlStr)) continue;
+async function inlineCssRefs(cssText, base, localCache, remoteTimeout, stack = new Set()) {
+  const tasks = [];
+
+  CSS_IMPORT_RE.lastIndex = 0;
+  const importMatches = [...cssText.matchAll(CSS_IMPORT_RE)];
+  const importRanges = importMatches.map((match) => [match.index, match.index + match[0].length]);
+
+  for (const match of importMatches) {
+    const urlStr = (match[2] || match[4])?.trim();
+    if (!urlStr || isSkippableRef(urlStr)) continue;
+    const media = (match[5] || "").trim();
     const target = absoluteRef(urlStr, base);
-    const key = `import:${target}`;
-    if (visited.has(key)) continue;
-    visited.add(key);
+    if (stack.has(target)) continue;
+    const nextStack = new Set(stack);
+    nextStack.add(target);
     const start = match.index;
     const end = start + match[0].length;
     tasks.push({
@@ -113,29 +150,24 @@ async function inlineCssRefs(cssText, base, localCache, remoteTimeout, visited =
       replacement: (async () => {
         let nested;
         if (isRemoteUrl(target)) {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), remoteTimeout);
-          try {
-            const response = await fetch(target, { signal: controller.signal, redirect: "follow" });
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            nested = await response.text();
-          } finally {
-            clearTimeout(timer);
-          }
-          const inlined = await inlineCssRefs(nested, target, localCache, remoteTimeout, visited);
-          return `@import url("data:text/css;base64,${Buffer.from(inlined, "utf8").toString("base64")}");`;
+          nested = await fetchRemoteText(target, remoteTimeout);
+          nested = await inlineCssRefs(nested, target, localCache, remoteTimeout, nextStack);
+        } else {
+          nested = await readFile(target, "utf8");
+          nested = await inlineCssRefs(nested, dirname(target), localCache, remoteTimeout, nextStack);
         }
-        nested = await readFile(target, "utf8");
-        const inlined = await inlineCssRefs(nested, dirname(target), localCache, remoteTimeout, visited);
-        return `@import url("data:text/css;base64,${Buffer.from(inlined, "utf8").toString("base64")}");`;
+        const suffix = media ? ` ${media}` : "";
+        return `@import url("data:text/css;base64,${Buffer.from(nested, "utf8").toString("base64")}")${suffix};`;
       })(),
     });
   }
 
+  CSS_URL_RE.lastIndex = 0;
   for (const match of cssText.matchAll(CSS_URL_RE)) {
     const urlStr = match[2]?.trim();
-    if (!urlStr || isDataUrl(urlStr)) continue;
+    if (!urlStr || isSkippableRef(urlStr)) continue;
     const start = match.index;
+    if (importRanges.some(([rangeStart, rangeEnd]) => start >= rangeStart && start < rangeEnd)) continue;
     const end = start + match[0].length;
     const target = absoluteRef(urlStr, base);
     const isRemote = isRemoteUrl(target);
@@ -165,31 +197,24 @@ async function inlineCssRefs(cssText, base, localCache, remoteTimeout, visited =
 
 async function loadCss(href, htmlDir, remoteTimeout) {
   if (isRemoteUrl(href)) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), remoteTimeout);
-    try {
-      const response = await fetch(href, { signal: controller.signal, redirect: "follow" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return { cssText: await response.text(), base: href };
-    } finally {
-      clearTimeout(timer);
-    }
+    return { cssText: await fetchRemoteText(href, remoteTimeout), base: normalizeRemoteUrl(href) };
   }
 
-  const resolved = normalize(resolve(htmlDir, href.replace(/^[/\\]+/, "")));
+  const resolved = localPathFor(href, htmlDir);
   return { cssText: await readFile(resolved, "utf8"), base: dirname(resolved) };
 }
 
-export async function inlineHtmlResources(htmlFilePath, options) {
+export async function inlineHtmlResources(htmlFilePath, options = {}) {
   const htmlDir = dirname(htmlFilePath);
   const remoteTimeout = options.remoteTimeout ?? 10000;
+  const allowedRoots = options.allowedRoots ?? [htmlDir];
   const htmlContent = await readFile(htmlFilePath, "utf8");
 
   const manifest = buildManifest(htmlContent, { worktree: htmlDir });
   await expandCssTransitiveRefs(manifest);
 
   const report = await validateResources(manifest, {
-    allowedRoots: options.allowedRoots,
+    allowedRoots,
     remoteTimeout,
   });
 
@@ -201,10 +226,17 @@ export async function inlineHtmlResources(htmlFilePath, options) {
   const $ = cheerio.load(htmlContent);
   const localCache = new Map();
 
+  for (const element of $("style").toArray()) {
+    const cssText = $(element).html() ?? "";
+    if (!cssText.trim()) continue;
+    const inlinedCss = await inlineCssRefs(cssText, htmlDir, localCache, remoteTimeout);
+    if (inlinedCss !== cssText) $(element).text(escapeStyleClose(inlinedCss));
+  }
+
   const imgSrcs = new Set();
   $("img[src]").each((_index, element) => {
     const src = $(element).attr("src") ?? "";
-    if (!src || isDataUrl(src)) return;
+    if (!src || isSkippableRef(src)) return;
     imgSrcs.add(src);
   });
 
@@ -213,8 +245,7 @@ export async function inlineHtmlResources(htmlFilePath, options) {
     if (isRemoteUrl(src)) {
       dataUrl = await remoteDataUrl(src, localCache, remoteTimeout);
     } else {
-      const resolved = normalize(resolve(htmlDir, src.replace(/^[/\\]+/, "")));
-      dataUrl = await localDataUrl(resolved, localCache);
+      dataUrl = await localDataUrl(localPathFor(src, htmlDir), localCache);
     }
     $(`img[src="${cssEscape(src)}"]`).attr("src", dataUrl);
   }
@@ -222,7 +253,7 @@ export async function inlineHtmlResources(htmlFilePath, options) {
   const linkHrefs = new Set();
   $('link[rel="stylesheet"][href]').each((_index, element) => {
     const href = $(element).attr("href") ?? "";
-    if (!href || isDataUrl(href)) return;
+    if (!href || isSkippableRef(href)) return;
     linkHrefs.add(href);
   });
 
@@ -231,7 +262,7 @@ export async function inlineHtmlResources(htmlFilePath, options) {
     const inlinedCss = await inlineCssRefs(cssText, base, localCache, remoteTimeout);
     $('link[rel="stylesheet"][href]').each((_index, element) => {
       if ($(element).attr("href") === href) {
-        $(element).replaceWith(`<style>${inlinedCss}</style>`);
+        $(element).replaceWith(`<style>${escapeStyleClose(inlinedCss)}</style>`);
       }
     });
   }
@@ -239,37 +270,25 @@ export async function inlineHtmlResources(htmlFilePath, options) {
   const scriptSrcs = new Set();
   $("script[src]").each((_index, element) => {
     const src = $(element).attr("src") ?? "";
-    if (!src || isDataUrl(src)) return;
+    if (!src || isSkippableRef(src)) return;
     scriptSrcs.add(src);
   });
 
   for (const src of scriptSrcs) {
-    let jsText;
-    if (isRemoteUrl(src)) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), remoteTimeout);
-      try {
-        const response = await fetch(src, { signal: controller.signal, redirect: "follow" });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        jsText = await response.text();
-      } finally {
-        clearTimeout(timer);
-      }
-    } else {
-      const resolved = normalize(resolve(htmlDir, src.replace(/^[/\\]+/, "")));
-      jsText = await readFile(resolved, "utf8");
-    }
+    const jsText = isRemoteUrl(src)
+      ? await fetchRemoteText(src, remoteTimeout)
+      : await readFile(localPathFor(src, htmlDir), "utf8");
 
     $(`script[src="${cssEscape(src)}"]`).each((_index, element) => {
       $(element).removeAttr("src");
-      $(element).text(jsText);
+      $(element).text(escapeScriptClose(jsText));
     });
   }
 
   const sourceSrcs = new Set();
   $("source[src]").each((_index, element) => {
     const src = $(element).attr("src") ?? "";
-    if (!src || isDataUrl(src)) return;
+    if (!src || isSkippableRef(src)) return;
     sourceSrcs.add(src);
   });
 
@@ -278,8 +297,7 @@ export async function inlineHtmlResources(htmlFilePath, options) {
     if (isRemoteUrl(src)) {
       dataUrl = await remoteDataUrl(src, localCache, remoteTimeout);
     } else {
-      const resolved = normalize(resolve(htmlDir, src.replace(/^[/\\]+/, "")));
-      dataUrl = await localDataUrl(resolved, localCache);
+      dataUrl = await localDataUrl(localPathFor(src, htmlDir), localCache);
     }
     $(`source[src="${cssEscape(src)}"]`).attr("src", dataUrl);
   }

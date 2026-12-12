@@ -11,12 +11,17 @@ const SOURCE_SRC_RE = /<source\b[^>]*?\bsrc=(['"])(.*?)\1/gi;
 const STYLE_BLOCK_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
 const INLINE_SCRIPT_BLOCK_RE = /<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi;
 const CSS_URL_RE = /url\(\s*(['"]?)(.*?)\1\s*\)/g;
-const CSS_IMPORT_RE = /@import\s+(?:url\(\s*(['"]?)(.*?)\1\s*\)|(['"])(.*?)\3)\s*;/g;
+const CSS_IMPORT_RE = /@import\s+(?:url\(\s*(['"]?)(.*?)\1\s*\)|(['"])(.*?)\3)\s*[^;]*;/g;
 
 const DATA_URL_RE = /^data:/i;
 const BLOB_URL_RE = /^blob:/i;
-const REMOTE_SCHEME_RE = /^https?:\/\//i;
+const REMOTE_SCHEME_RE = /^(?:https?:)?\/\//i;
 const WINDOWS_ABS_RE = /^[a-z]:[\\/]/i;
+
+function normalizeRemoteUrl(src) {
+  const trimmed = src.trim();
+  return trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+}
 
 function isSkippable(src) {
   const t = src.trim();
@@ -95,7 +100,7 @@ function collectHtmlRefs(html) {
     CSS_URL_RE.lastIndex = 0;
     for (const urlMatch of block[1].matchAll(CSS_URL_RE)) {
       const url = urlMatch[2]?.trim();
-      if (url && !isSkippable(url) && !isRemote(url)) {
+      if (url && !isSkippable(url)) {
         refs.push({ src: url, surface: `<style> → url(${url.slice(0, 60)})` });
       }
     }
@@ -135,7 +140,7 @@ export function buildManifest(html, options) {
 
   for (const ref of collectHtmlRefs(html)) {
     if (isRemote(ref.src)) {
-      add("remote", undefined, ref.src, ref.surface);
+      add("remote", undefined, normalizeRemoteUrl(ref.src), ref.surface);
     } else {
       const localPath = resolveLocalRef(ref.src, options.worktree);
       if (localPath) {
@@ -197,7 +202,7 @@ export async function expandCssTransitiveRefs(manifest) {
       const url = (match[2] || match[4])?.trim();
       if (!url || isSkippable(url)) continue;
       if (isRemote(url)) {
-        addEntry("remote", undefined, url, `${norm} @import`);
+        addEntry("remote", undefined, normalizeRemoteUrl(url), `${norm} @import`);
       } else {
         const resolved = resolveLocalRef(url, cssDir);
         if (resolved) {

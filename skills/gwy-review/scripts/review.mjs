@@ -80,6 +80,11 @@ function readRecords(root) {
     || typeof item.id !== "string"
     || typeof item.topic !== "string"
     || typeof item.question !== "string"
+    || !STATUSES.has(item.status)
+    || (item.reviewCount !== undefined && !Number.isInteger(item.reviewCount))
+    || (item.lastReviewedAt !== undefined && item.lastReviewedAt !== null && typeof item.lastReviewedAt !== "string")
+    || (item.nextReviewAt !== undefined && item.nextReviewAt !== null && typeof item.nextReviewAt !== "string")
+    || (item.createdAt !== undefined && typeof item.createdAt !== "string")
   ));
   if (invalid) throw new Error("错题数据中存在损坏记录，请先修复 data/review/records.json");
   return raw;
@@ -96,9 +101,16 @@ function isValidDate(value) {
   return date.toISOString().slice(0, 10) === value;
 }
 
+function localDateOf(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function todayOf(options) {
   const raw = typeof options.date === "string" ? options.date.trim() : "";
-  if (!raw) return new Date().toISOString().slice(0, 10);
+  if (!raw) return localDateOf(new Date());
   if (!isValidDate(raw)) throw new Error(`无效日期 "${raw}"，请使用 YYYY-MM-DD`);
   return raw;
 }
@@ -129,7 +141,7 @@ function findRecord(records, id) {
 
 function summarize(record) {
   const next = record.status === "mastered" ? "已掌握" : `下次复习 ${record.nextReviewAt}`;
-  return `[${record.topic}] ${record.question.slice(0, 40)}（${record.reason}，${next}）`;
+  return `[${record.topic}] ${record.question.slice(0, 40)}（${record.reason || "其他"}，${next}）`;
 }
 
 function addRecord(options) {
@@ -173,7 +185,7 @@ function listRecords(records, options, date) {
       const left = a.nextReviewAt || "9999-12-31";
       const right = b.nextReviewAt || "9999-12-31";
       if (left !== right) return left.localeCompare(right);
-      return a.createdAt.localeCompare(b.createdAt);
+      return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
     });
 }
 
@@ -199,7 +211,7 @@ function buildStats(records, date) {
     if (isDue) topic.due += 1;
     topics.set(record.topic, topic);
 
-    reasons.set(record.reason, (reasons.get(record.reason) || 0) + 1);
+    reasons.set(record.reason || "其他", (reasons.get(record.reason || "其他") || 0) + 1);
   }
 
   return {
@@ -262,6 +274,9 @@ function main() {
         if (record.status === "mastered") {
           out({ ok: true, action, status: "mastered", message: "该错题已标记为掌握", record });
           return;
+        }
+        if (record.lastReviewedAt === date) {
+          throw new Error(`该错题在 ${date} 已复习过；同一天重复记录会打乱间隔，请按实际复习日期记录`);
         }
         record.reviewCount = (record.reviewCount || 0) + 1;
         record.lastReviewedAt = date;

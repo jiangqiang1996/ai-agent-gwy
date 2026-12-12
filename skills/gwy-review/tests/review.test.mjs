@@ -109,6 +109,31 @@ test("review marks mastered after six reviews and supports manual mastered/remov
   }
 });
 
+test("review rejects a second review on the same day", () => {
+  const root = mkdtempSync(join(tmpdir(), "gwy-review-"));
+  try {
+    const added = run(root, [
+      "add",
+      "--topic", "资料分析",
+      "--question", "同一天重复点击完成",
+      "--date", "2026-01-01",
+    ]);
+    const first = run(root, ["done", "--id", added.record.id, "--date", "2026-01-02"]);
+    assert.equal(first.ok, true);
+    assert.equal(first.record.reviewCount, 1);
+
+    const second = run(root, ["done", "--id", added.record.id, "--date", "2026-01-02"]);
+    assert.equal(second.ok, false);
+    assert.match(second.error, /已复习过/);
+
+    const listed = run(root, ["list"]);
+    assert.equal(listed.records[0].reviewCount, 1);
+    assert.equal(listed.records[0].nextReviewAt, "2026-01-05");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("review rejects invalid input without creating data", () => {
   const root = mkdtempSync(join(tmpdir(), "gwy-review-"));
   try {

@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 
 import { buildHtmlDocument } from "./html.mjs";
 import { renderMarkdown } from "./markdown.mjs";
-import { collectLocalImages, rewriteImageRefsToAssetDir } from "./assets.mjs";
+import { collectLocalImages, normalizeProtocolRelativeRefs, rewriteImageRefsToAssetDir } from "./assets.mjs";
 import { buildManifest, expandCssTransitiveRefs } from "./manifest.mjs";
 import { validateResources } from "./validator.mjs";
 import { publishBundle } from "./bundler.mjs";
@@ -11,6 +11,18 @@ import { getRuntimeAssetPaths, getRuntimeDir, getRuntimeExtraFiles } from "./run
 
 export function buildTimestamp() {
   return new Date().toISOString().replace(/[:T]/g, "-").replace(/\.\d{3}Z$/, "Z");
+}
+
+function sanitizeExportTitle(raw) {
+  const title = String(raw ?? "").trim() || "学习笔记";
+  const sanitized = title
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/[. ]+$/g, "")
+    .replace(/^[-. ]+/g, "")
+    .slice(0, 120);
+  return sanitized || "学习笔记";
 }
 
 async function pathExists(path) {
@@ -50,6 +62,7 @@ export async function renderToHtmlBundle(input) {
     runtimeMode = "bundle",
     cdnBase,
     validateRemote = true,
+    contentBaseDir,
   } = input;
 
   if (!markdownContent || markdownContent.trim() === "") {
@@ -57,8 +70,10 @@ export async function renderToHtmlBundle(input) {
   }
 
   const mode = runtimeMode === "cdn" ? "cdn" : "bundle";
+  const contentBase = contentBaseDir || worktree;
+  const safeTitleText = sanitizeExportTitle(safeTitle);
   await mkdir(outputDir, { recursive: true });
-  const stem = await buildUniqueStem(outputDir, safeTitle);
+  const stem = await buildUniqueStem(outputDir, safeTitleText);
   const htmlPath = join(outputDir, `${stem}.html`);
   const assetDirPath = join(outputDir, `${stem}-assets`);
   const assetRelDir = `./${stem}-assets`;
@@ -67,7 +82,7 @@ export async function renderToHtmlBundle(input) {
 
   // Build a draft without runtime refs so the manifest only validates content
   // resources (images, user CSS/JS), not paths that do not exist yet.
-  const draftHtml = await buildHtmlDocument(safeTitle, markdownContent, {
+  const draftHtml = await buildHtmlDocument(safeTitleText, markdownContent, {
     rendered,
     runtimeMode: mode,
     cdnBase,
@@ -75,8 +90,8 @@ export async function renderToHtmlBundle(input) {
     includeRuntime: false,
   });
 
-  const localImages = collectLocalImages(draftHtml.html, worktree);
-  const manifest = buildManifest(draftHtml.html, { worktree });
+  const localImages = collectLocalImages(draftHtml.html, contentBase);
+  const manifest = buildManifest(draftHtml.html, { worktree: contentBase });
   await expandCssTransitiveRefs(manifest);
 
   if (!validateRemote) {
@@ -84,7 +99,7 @@ export async function renderToHtmlBundle(input) {
   }
 
   const report = await validateResources(manifest, {
-    allowedRoots: [worktree, getRuntimeDir()],
+    allowedRoots: [worktree, contentBase, getRuntimeDir()],
     remoteTimeout: 5000,
   });
 
@@ -93,7 +108,7 @@ export async function renderToHtmlBundle(input) {
     throw new Error(`资源验证失败，共 ${report.failures.length} 项:\n${lines.join("\n")}`);
   }
 
-  const finalHtml = await buildHtmlDocument(safeTitle, markdownContent, {
+  const finalHtml = await buildHtmlDocument(safeTitleText, markdownContent, {
     rendered,
     runtimeMode: mode,
     cdnBase,
@@ -101,7 +116,11 @@ export async function renderToHtmlBundle(input) {
     includeRuntime: true,
   });
 
-  const rewrittenHtml = rewriteImageRefsToAssetDir(finalHtml.html, localImages, assetRelDir);
+  const rewrittenHtml = rewriteImageRefsToAssetDir(
+    normalizeProtocolRelativeRefs(finalHtml.html),
+    localImages,
+    assetRelDir,
+  );
 
   const runtimeCopies = mode === "bundle"
     ? [...getRuntimeAssetPaths(rendered.features), ...getRuntimeExtraFiles(rendered.features)].map((asset) => ({

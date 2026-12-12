@@ -22,6 +22,14 @@ test("objective grading normalizes case, separators and order", () => {
 
   const duplicate = run(["--type", "objective", "--correct", "AB", "--user", "AAB"]);
   assert.equal(duplicate.correct, true);
+
+  const empty = run(["--type", "objective", "--correct", "B", "--user", ""]);
+  assert.equal(empty.ok, false);
+  assert.match(empty.error, /没有 A–Z/);
+
+  const singleHint = run(["--type", "objective", "--correct", "B", "--user", "AC"]);
+  assert.equal(singleHint.correct, false);
+  assert.match(singleHint.hint, /单选题/);
 });
 
 test("subjective grading returns a rubric instruction", () => {

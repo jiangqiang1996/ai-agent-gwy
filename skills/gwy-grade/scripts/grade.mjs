@@ -36,6 +36,11 @@ function main() {
   const options = parseArgs(process.argv.slice(2));
   const type = options.type || "objective";
 
+  if (type !== "objective" && type !== "subjective") {
+    out({ ok: false, type, error: "--type 只能是 objective 或 subjective" }, 1);
+    return;
+  }
+
   if (type !== "objective") {
     out({
       ok: true,
@@ -60,8 +65,15 @@ function main() {
     out({ ok: false, type, error: "正确答案中没有 A–Z 选项" }, 1);
     return;
   }
+  if (!normalizedUser) {
+    out({ ok: false, type, error: "用户答案中没有 A–Z 选项；如果用户未作答，请直接说明未作答" }, 1);
+    return;
+  }
 
   const isCorrect = normalizedCorrect === normalizedUser;
+  const hint = !isCorrect && normalizedCorrect.length === 1 && normalizedUser.length > 1
+    ? "这是单选题，只能选择一个选项；多选题才需要多个字母。"
+    : null;
 
   out({
     ok: true,
@@ -69,6 +81,7 @@ function main() {
     correct: isCorrect,
     correctAnswer: normalizedCorrect,
     userAnswer: normalizedUser,
+    hint,
     message: isCorrect ? "回答正确" : `回答错误，正确答案是 ${normalizedCorrect}`,
   });
 }

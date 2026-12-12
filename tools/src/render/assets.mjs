@@ -90,3 +90,13 @@ export function rewriteImageRefsToAssetDir(html, images, assetRelDir) {
     return fullMatch;
   });
 }
+
+export function normalizeProtocolRelativeRefs(html) {
+  return html
+    .replace(/\b(src|href|poster)=(['"])\/\/(.*?)\2/gi, (_match, attr, quote, rest) => (
+      `${attr}=${quote}https://${rest}${quote}`
+    ))
+    .replace(/url\(\s*(['"]?)\/\/(.*?)\1\s*\)/gi, (_match, quote, rest) => (
+      `url(${quote}https://${rest}${quote})`
+    ));
+}
