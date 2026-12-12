@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "ai-agent-gwy",
-  "version": "2.0.0",
-  "description": "公务员/事业单位考试学习辅导 Agent Skills 合集：学情规划、考点精讲、题目讲解、判分批改、复盘错题、申论素材、面试训练、学习档案与资料导出。",
+  "version": "2.1.0",
+  "description": "公务员/事业单位考试学习辅导 Agent Skills 合集：学情规划、考点精讲、题库构建、题目讲解、判分批改、复盘错题、申论素材、面试训练、学习档案与资料导出。",
   "author": {
     "name": "jiangqiang"
   },
@@ -24,6 +24,7 @@
     "./skills/gwy-explain",
     "./skills/gwy-grade",
     "./skills/gwy-review",
+    "./skills/gwy-question-bank",
     "./skills/gwy-material",
     "./skills/gwy-interview",
     "./skills/gwy-profile",
