@@ -1,6 +1,6 @@
 # AI Agent Gwy Skills
 
-**公务员 / 事业单位考试学习辅导 Agent Skills 合集** —— 围绕“诊断 → 规划 → 学习 → 练习 → 判分 → 复盘 → 面试 → 导出”的学习闭环，把公考备考中会遇到的问题拆成一组可单独安装、可组合使用的技能。
+**公务员 / 事业单位考试学习辅导 Agent Skills 合集** —— 围绕“诊断 → 规划 → 题库 → 学习 → 练习 → 判分 → 复盘 → 面试 → 导出”的学习闭环，把公考备考中会遇到的问题拆成一组可单独安装、可组合使用的技能。
 
 遵循 [Agent Skills 规范](https://agentskills.io/specification)，可安装到 **Claude Code、Codex、Cursor、OpenCode、GitHub Copilot、Gemini CLI、Cline、Windsurf、Amp、Roo Code、Kiro、OpenClaw** 等 40+ 宿主。
 
@@ -18,9 +18,11 @@
 flowchart LR
     P[学习档案] --> A[学情诊断与规划]
     A --> B[考点精讲]
-    A --> C[题目精讲]
-    B --> C
+    A --> QB[题库构建与每日刷题]
+    B --> C[题目精讲]
+    QB --> C
     C --> D[判分批改]
+    QB --> D
     D --> E[复盘与错题]
     E --> A
     B --> F[申论与面试素材]
@@ -30,6 +32,7 @@ flowchart LR
     C --> H
     E --> H
     G --> H
+    QB --> H
 ```
 
 这套技能不是“一个万能助教”，而是按学习环节分工：
@@ -40,13 +43,13 @@ flowchart LR
 - **申论素材和面试单独训练**，因为它们的能力结构不同。
 - **学习档案和导出是支撑层**，让过程可延续、结果可复习。
 
-### 为什么是这 9 个技能
+### 为什么是这 10 个技能
 
 重构前，技能更像“按输出格式分组”：知识讲解、题目讲解、档案、判分，再加三个导出工具。实际备考中，用户遇到的问题并不是按格式出现的，而是按学习阶段出现的：不知道怎么开始、计划执行不下去、知识点不成体系、题目不会做、做完不知道差在哪、错题反复错、申论没素材、进面不会答。
 
 因此这次重构按“学习环节 + 问题类型”重新拆分：
 
-| 原来的能力 | 现在的位置 |
+| 原来的能力 / 新需求 | 现在的位置 |
 |---|---|
 | 知识讲解 + 备考计划混在一个总入口 | 拆成 `gwy-plan`（诊断与规划）和 `gwy-tutor`（考点精讲） |
 | 题目讲解 | `gwy-explain`，保留题面确认门控，补充综应/公基 |
@@ -54,6 +57,9 @@ flowchart LR
 | 学习档案 | `gwy-profile`，补充考试日期、每日时长、目标和身份类型 |
 | 三个导出工具 | 合并为 `gwy-export`，按 Markdown → HTML → 单文件三步组织 |
 | 缺失的环节 | 新增 `gwy-review`（复盘/错题）、`gwy-material`（申论/面试素材）、`gwy-interview`（面试训练） |
+| 用户自带的题目文件 | 新增 `gwy-question-bank`（题库构建与每日刷题） |
+
+第 10 个技能解决的是“用户手里已经有题目，但题目散、重复、模块混乱、不知道每天刷什么”的问题：它把文件切成结构化题目，去重后生成每日新题与回刷计划，并把做题结果留在本地；文件只有讲义或笔记时，也能按材料生成标注为自编的练习题。切题、排程和进度跟踪需要脚本与数据文件，和纯规划不是同一类工作，因此单独成一个技能。
 
 拆分原则：
 
@@ -62,7 +68,8 @@ flowchart LR
 3. **判分和复盘分开**，判分看单题/单篇，复盘看长期数据和错因。
 4. **计划与知识分开**，计划回答“怎么安排”，知识回答“怎么学”。
 5. **面试独立**，因为面试的能力结构、训练方式和笔试差异很大。
-6. **每个技能自包含**，不引用其它技能；组合方式由用户在 README 的流程里选择。
+6. **题库与刷题排程独立**，因为切题、去重、每日容量计算和进度回刷需要脚本与本地数据，不同于纯规划。
+7. **每个技能自包含**，不引用其它技能；组合方式由用户在 README 的流程里选择。
 
 ---
 
@@ -75,6 +82,7 @@ flowchart LR
 | `gwy-explain` | 拿到一道具体题，不知道为什么选这个、错项错在哪 | “这道题怎么做”“为什么选 B”“分析这张题图” | 题面确认、知识点、解题步骤、选项辨析；纯 Markdown，图片题需多模态 |
 | `gwy-grade` | 做完题想知道对错、申论/综应能得多少分、差在哪 | “这答案能得多少分”“批改一下这篇大作文” | 客观题判分、主观题四维评分、得分点/失分点/改写示例；Node.js |
 | `gwy-review` | 错题散、正确率上不去、模考不会复盘、不知道复习什么 | “整理错题本”“分析这次模考”“正确率上不去” | 错题本、错因分布、间隔复习、模考复盘；Node.js + 本地 `data/review/` |
+| `gwy-question-bank` | 题目文件散乱、重复、模块混乱、不知道每天刷什么；只有讲义没有现成题 | “用这些文件建题库”“按这份讲义出题”“根据题库排每日刷题计划”“今天刷什么” | 本地题库、自编练习题、每日计划、回刷队列、正确率统计；Node.js + 本地 `data/question-bank/` |
 | `gwy-material` | 申论没素材、面试只会说套话、时政不会整理 | “积累申论素材”“整理时政热点”“给我一些人物事例” | 主题素材卡、主题矩阵、素材配题练习；纯 Markdown |
 | `gwy-interview` | 进面后不知道怎么练、答题卡壳、无领导/结构化小组没经验 | “面试怎么准备”“帮我模拟面试”“无领导怎么练” | 审题框架、示范作答、模拟追问、五维点评；纯 Markdown |
 | `gwy-profile` | 每次都要重复说考试类型、地区、身份、目标、时间 | “记录一下我的情况”“查看我的资料”“保存这份计划” | 本地学习档案、目标、时间约束、学习计划；Node.js + 本地 `data/` |
@@ -189,7 +197,29 @@ flowchart LR
 
 ---
 
-### 6. `gwy-material`：申论与面试素材
+### 6. `gwy-question-bank`：题库构建与每日刷题
+
+**作用**：把用户提供的题目文件整理成本地题库；文件是讲义、教材或笔记时，按材料生成标注为自编的练习题；再按每天可用时间生成每日刷题计划，并跟踪正确率和错题回刷。
+
+**适合**：
+
+- 提供 TXT、Markdown、CSV、JSON、Word、PDF 或图片，要求整理成题库。
+- 题目散、重复、模块混乱，需要切题、去重、分类。
+- 只有讲义或笔记，要求按材料出练习题。
+- 要按每天 30/60 分钟安排新题和复习。
+- 要记录当天结果、查看正确率、让错题按 1、3、7、14、30 天回刷。
+
+**不适合**：只讲一道题、系统讲知识点、批改申论、分析长期错题原因、把自编题当真题。
+
+**输出**：本地题库（`data/question-bank/bank.json`）+ 每日计划（`plan.json`）+ 做题进度（`progress.json`）+ 7 天预览 + 每日结算。
+
+**关键文件**：`scripts/bank.mjs`（切题、去重、排程、记录、回刷）、`references/import-format.md`（文件格式与转写）、`references/planning.md`（排程规则）、`references/data-schema.md`（数据结构）。
+
+**依赖**：Node.js 20+；数据只写 `data/question-bank/`；PDF/Word/图片需要当前环境具备读取或 OCR 能力。
+
+---
+
+### 7. `gwy-material`：申论与面试素材
 
 **作用**：按主题整理时政热点、政策表述、人物事例、数据案例、名言金句，并训练用户把素材用到申论和面试中。
 
@@ -210,7 +240,7 @@ flowchart LR
 
 ---
 
-### 7. `gwy-interview`：面试训练
+### 8. `gwy-interview`：面试训练
 
 **作用**：帮用户判断面试形式、拆解答题结构、做模拟面试和点评，覆盖结构化面试、无领导小组讨论、结构化小组。
 
@@ -231,7 +261,7 @@ flowchart LR
 
 ---
 
-### 8. `gwy-profile`：学习档案
+### 9. `gwy-profile`：学习档案
 
 **作用**：管理考试类型、地区、身份、考试日期、每日可投入时间、目标、学习计划，减少重复提问，让规划和复盘基于同一套约束。
 
@@ -252,7 +282,7 @@ flowchart LR
 
 ---
 
-### 9. `gwy-export`：学习资料导出
+### 10. `gwy-export`：学习资料导出
 
 **作用**：把学习内容保存为 Markdown，再转成带公式、图表、目录、答案折叠、涂鸦板的离线 HTML，需要时内联成单文件。
 
@@ -315,7 +345,15 @@ gwy-plan（先定目标和计划）
 先梳理资料分析的公式体系，再给我一道代表性例题。
 ```
 
-#### 第 4 步：做题与讲题
+#### 第 4 步：导入题库，生成每日刷题计划
+
+把题目文件交给代理，代理会切题、去重、识别模块和答案，生成题库，再按每天可用时间排新题与回刷。文件里已经有题目就直接整理；只有讲义或笔记时，代理会先出 3 道样题确认，再生成标注为自编的练习题。
+
+```text
+这是我整理的资料分析和判断推理题目，帮我做成题库，每天 40 分钟，排一个月。
+```
+
+#### 第 5 步：做题与讲题
 
 遇到具体题，直接发文字或图片。题面不清晰时，代理会先让你确认，再讲解。
 
@@ -323,7 +361,7 @@ gwy-plan（先定目标和计划）
 这道题为什么选 B？（附题目图片）
 ```
 
-#### 第 5 步：判分与批改
+#### 第 6 步：判分与批改
 
 客观题对答案；申论、综应、大作文按四维评分，给得分点、失分点和改写示例。
 
@@ -331,7 +369,7 @@ gwy-plan（先定目标和计划）
 这是我写的申论大作文，帮我按考试标准批改一下。
 ```
 
-#### 第 6 步：复盘与错题
+#### 第 7 步：复盘与错题
 
 把错题记录到本地错题本，按 1、3、7、14、30、60 天复习；套卷和模考按分数结构、时间分配、取舍复盘。
 
@@ -340,7 +378,7 @@ gwy-plan（先定目标和计划）
 分析一下这次模考，主要问题在哪。
 ```
 
-#### 第 7 步：素材积累
+#### 第 8 步：素材积累
 
 按主题整理素材卡，每条素材有来源、观点、适用题型和使用示例；用“素材配题/论证/口述”验证会不会用。
 
@@ -348,7 +386,7 @@ gwy-plan（先定目标和计划）
 帮我整理基层治理主题的素材，每个角度给我一条能用的。
 ```
 
-#### 第 8 步：面试训练
+#### 第 9 步：面试训练
 
 进面后按目标形式练审题、框架、口述和追问；无领导/结构化小组单独练互评和回应。
 
@@ -356,7 +394,7 @@ gwy-plan（先定目标和计划）
 帮我模拟一道结构化面试题，我答完你追问并点评。
 ```
 
-#### 第 9 步：导出复习资料
+#### 第 10 步：导出复习资料
 
 把总结、讲解、计划导出为 Markdown；需要公式、图表、折叠答案时转 HTML；需要单文件分享时内联。
 
@@ -369,7 +407,8 @@ gwy-plan（先定目标和计划）
 | 场景 | 推荐流程 |
 |---|---|
 | 从零开始 | `gwy-profile` → `gwy-plan` → `gwy-tutor` → `gwy-export` |
-| 日常刷题 | `gwy-explain` → `gwy-grade` → `gwy-review` |
+| 自带题库 | `gwy-question-bank`（建库+每日计划）→ `gwy-explain`（不会的题）→ `gwy-review`（长期错题） |
+| 日常刷题 | `gwy-question-bank` → `gwy-explain` → `gwy-grade` → `gwy-review` |
 | 正确率平台期 | `gwy-review` → `gwy-tutor`（补方法）→ `gwy-explain`（验证） |
 | 申论备考 | `gwy-tutor`（题型方法）→ `gwy-material`（素材）→ `gwy-grade`（批改）→ `gwy-review`（复盘） |
 | 考前冲刺 | `gwy-review`（错题/模考）→ `gwy-plan`（调整节奏）→ `gwy-export`（资料归档） |
@@ -427,6 +466,7 @@ skills/
   gwy-explain/
   gwy-grade/
   gwy-review/
+  gwy-question-bank/
   gwy-material/
   gwy-interview/
   gwy-profile/
@@ -446,6 +486,8 @@ v2 重构了技能职责与目录名：
 | `gwy-export-markdown`、`gwy-export-html`、`gwy-inline-html` | 合并为 `gwy-export` |
 | 无 | 新增 `gwy-review`、`gwy-material`、`gwy-interview` |
 
+2.1.0 新增 `gwy-question-bank`，用于从用户文件构建题库并排每日刷题计划；安装后不影响已有技能和数据。
+
 升级前先移除旧技能目录，再安装新技能，避免旧触发词和新触发词同时存在。已有的本地学习档案会按新结构读取，缺少的字段自动补为未设置。
 
 ### 环境要求
@@ -455,6 +497,7 @@ v2 重构了技能职责与目录名：
 | `gwy-plan`、`gwy-tutor`、`gwy-material`、`gwy-interview` | 纯 Markdown，无额外依赖 |
 | `gwy-explain` | 纯 Markdown；图片题依赖宿主多模态识别能力 |
 | `gwy-profile`、`gwy-grade`、`gwy-review` | Node.js 20+ |
+| `gwy-question-bank` | Node.js 20+；数据只写 `data/question-bank/`；PDF/Word/图片需要当前环境具备读取或 OCR 能力 |
 | `gwy-export` | Node.js 20+；渲染器与运行时库已随技能打包，无需 `npm install` |
 
 ---
@@ -544,6 +587,28 @@ node skills/gwy-review/scripts/review.mjs due
 node skills/gwy-review/scripts/review.mjs stats
 ```
 
+### 题库与每日刷题
+
+```bash
+# 1. 导入整理好的 Markdown 题库
+node skills/gwy-question-bank/scripts/bank.mjs import \
+  --file "data/question-bank/imports/2024-国考行测.md" \
+  --subject "行测" --source "2024 国考"
+
+# 2. 排 30 天计划，每天 45 分钟，资料分析加权
+node skills/gwy-question-bank/scripts/bank.mjs plan \
+  --days 30 --daily-minutes 45 --weak "资料分析"
+
+# 3. 查看今天刷什么
+node skills/gwy-question-bank/scripts/bank.mjs today
+
+# 4. 记录一道客观题
+node skills/gwy-question-bank/scripts/bank.mjs record --id "q_..." --answer "B"
+
+# 5. 查看正确率和到期复习
+node skills/gwy-question-bank/scripts/bank.mjs stats
+```
+
 ### 学习档案
 
 ```bash
@@ -613,6 +678,11 @@ node skills/gwy-export/scripts/inline-html.mjs \
 │  │  ├─ SKILL.md
 │  │  ├─ references/           # 错题本、模考复盘、复盘周期
 │  │  ├─ scripts/review.mjs
+│  │  └─ tests/
+│  ├─ gwy-question-bank/       # 题库构建与每日刷题
+│  │  ├─ SKILL.md
+│  │  ├─ references/           # 导入格式、排程规则、数据结构
+│  │  ├─ scripts/bank.mjs
 │  │  └─ tests/
 │  ├─ gwy-material/            # 申论与面试素材
 │  │  ├─ SKILL.md
@@ -759,9 +829,28 @@ git commit -s -m "fix(export): handle missing local image"
 
 ---
 
+## 作者的另一款开源软件：墨灵 InkMind
+
+> 仓库地址：[github.com/jiangqiang1996/InkMind](https://github.com/jiangqiang1996/InkMind)
+
+如果你除了备考，还对写小说感兴趣，可以看看作者的另一款开源软件 **墨灵（InkMind）**。它是一款面向小说作者的 AI 辅助创作桌面应用，把灵感、世界观、角色、大纲、正文、检查修复、封面与发版串成一条完整的创作流程；作品以文件形式保存在本地，随时可以编辑、迁移和备份。
+
+### 现在开始写小说，正是好时候
+
+- **门槛被 AI 拉低了**：过去卡在文笔、结构和知识储备上的问题，现在可以由 AI 补位，你只需要负责创意和判断。
+- **一个人也能完成一部作品**：从设定到成稿，重复性工作可以交给工具，个人作者也能稳定更新。
+- **好故事一直缺**：短剧、漫剧、有声、影视改编都在找内容，小说是成本最低的故事源头。
+- **创作本身就是积累**：写作训练表达、结构和共情能力，这些能力在备考、工作和自媒体里同样用得上。
+- **先写，才会有作品**：工具再好，故事也得有人写。第一部不必完美，写出来最重要。
+
+想动手的话，直接去仓库看看：[jiangqiang1996/InkMind](https://github.com/jiangqiang1996/InkMind)。
+
+---
+
 ## 相关链接
 
 - 代码仓库：[github.com/jiangqiang1996/ai-agent-gwy](https://github.com/jiangqiang1996/ai-agent-gwy)
+- 墨灵 InkMind（AI 辅助小说创作）：[github.com/jiangqiang1996/InkMind](https://github.com/jiangqiang1996/InkMind)
 - Agent Skills 规范：[agentskills.io/specification](https://agentskills.io/specification)
 - 技能安装 CLI：[skills](https://www.npmjs.com/package/skills)
 

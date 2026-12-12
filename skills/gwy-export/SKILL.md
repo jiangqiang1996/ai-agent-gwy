@@ -58,6 +58,8 @@ Markdown 是唯一真源：先有 `.md`，再转 HTML，最后按需内联。不
 
 ## 流程一：导出 Markdown
 
+脚本路径相对本技能目录；`--root` 是工作目录（默认运行命令时的工作目录），`--input`、`--out` 都相对它。实际运行时使用技能目录中 `scripts/` 的实际路径，并把 `--root` 指向用户工作目录，避免把 `output/` 写进技能安装目录。
+
 ### 1. 收集内容
 
 - 用户明确指定内容 → 直接使用。
@@ -133,7 +135,7 @@ Get-Content note.md -Raw | node scripts/export-markdown.mjs --title "学习笔�
 
 ### 前置条件
 
-必须已经有一个 `.md` 文件。没有时先走流程一。
+必须已经有一个 `.md` 文件。没有时先走流程一。本地图片、CSS、JS 路径相对源 `.md` 文件所在目录解析。
 
 ### 运行转换脚本
 
@@ -150,8 +152,8 @@ node scripts/convert-md-to-html.mjs --input output/学习笔记.md
 | `--out <dir>` | 输出目录，默认 `<root>/output` |
 | `--root <dir>` | 工作目录，默认当前目录 |
 | `--assets bundle` | 默认，复制内置运行时库到资源目录，离线可用 |
-| `--assets cdn` | 引用固定版本 CDN，HTML 更小，查看时需要联网 |
-| `--no-remote-check` | 跳过远程图片可达性检查 |
+| `--assets cdn` | 引用固定主版本的 CDN，HTML 更小，查看时需要联网 |
+| `--no-remote-check` | 跳过远程资源可达性检查 |
 
 ### 报告结果
 
@@ -297,7 +299,7 @@ D. 选项四
 - 不在用户未要求时写文件。
 - 不使用路径分隔符、`..`、系统保留名作为标题。
 - 不把用户档案、密码、令牌写进导出文件。
-- 不覆盖已有文件。
+- 不覆盖原始 HTML 或已存在的 Markdown/HTML 导出文件；内联结果固定为 `-inlined.html`，重复内联会更新该文件。
 - 不执行 HTML 中的脚本，只做文本替换和内联。
 - 不手改 `scripts/vendor/` 下的构建产物；需要更新渲染器时由维护者重新构建。
 - 不内联 `mailto:`、`tel:`、`blob:` 等非文件资源。

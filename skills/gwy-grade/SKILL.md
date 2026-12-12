@@ -43,6 +43,8 @@ metadata:
 
 ### 使用脚本
 
+脚本路径相对本技能目录；实际运行时使用技能目录中 `scripts/grade.mjs` 的实际路径。
+
 ```bash
 node scripts/grade.mjs --type objective --correct "B" --user "b"
 ```
@@ -68,7 +70,9 @@ node scripts/grade.mjs --type objective --correct "ABD" --user "A,B,D"
   "type": "objective",
   "correct": true,
   "correctAnswer": "ABD",
-  "userAnswer": "ABD"
+  "userAnswer": "ABD",
+  "hint": null,
+  "message": "回答正确"
 }
 ```
 

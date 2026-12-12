@@ -1,6 +1,6 @@
 ---
 name: gwy-profile
-description: 管理公考（国考/省考/事业单位）学习档案：创建、加载、查看、更新考试目标、地区、身份、考试日期、每日可投入时间、目标分数或岗位，保存学习计划，覆盖旧档案。用户说“记录一下我的情况”“我是广东在职考生”“查看我的资料”“把考试类型改成省考”“保存这份学习计划”“我的目标日期是……”时使用。数据只保存在本地 data/ 目录。Use to create, load, inspect, update, and back up local exam-preparation profiles, goals, and study plans.
+description: 管理公考（国考/省考/事业单位）学习档案：创建、加载、查看、更新考试目标、地区、身份、考试日期、每日可投入时间、目标分数或岗位，保存学习计划，覆盖旧档案。用户说“记录一下我的情况”“我是广东在职考生”“查看我的资料”“把考试类型改成省考”“保存这份学习计划”“我的目标日期是……”时使用。数据只保存在本地 data/ 目录。Use to create, load, inspect, update, and manage local exam-preparation profiles, goals, and study plans.
 compatibility: 需要 Node.js 20+；脚本只用 Node 标准库，无第三方依赖；档案写入当前工作目录下的 data/，该目录应加入 .gitignore
 metadata:
   author: ai-agent-gwy
@@ -72,7 +72,7 @@ data/
 
 - `identity`：`working`（在职）、`campus`（应届）、`fulltime`（全职备考）、`other`（其他）、`null`（未设置）。
 - `examTypes`：`guokao`、`shengkao`、`shiyedanwei` 的组合。
-- `region`：中国省级行政区名称，或 `null`。
+- `region`：中国省级行政区名称，或 `null`；`广东省`、`北京市`、`广西壮族自治区` 等带后缀写法会自动归一为省级名称。
 - `targetDate`：`YYYY-MM-DD`，或 `null`。
 - `dailyMinutes`：15–720 的整数，或 `null`。
 - `goal`：最多 200 字，或 `null`。
@@ -82,7 +82,7 @@ data/
 
 ## 命令
 
-所有命令都在技能目录下运行；`<root>` 默认为当前工作目录，可用 `--root` 指定。
+脚本路径相对本技能目录；`--root` 是数据根目录，默认为运行命令时的工作目录。下面的命令只展示参数，实际运行时使用技能目录中 `scripts/profile.mjs` 的实际路径，并把 `--root` 指向用户工作目录，避免把档案写进技能安装目录。
 
 ### 检查名字
 
@@ -148,14 +148,16 @@ node scripts/profile.mjs update --name "张三" \
 
 只传需要修改的字段。
 
-清空字段：
+清空字段（两种写法等价，推荐 `unset`，避免空字符串在部分终端被吞掉）：
 
 - `--identity unset` 清空身份。
-- `--region ""` 清空地区。
-- `--exam ""` 清空考试类型。
-- `--target-date ""` 清空考试日期。
-- `--daily-minutes ""` 清空每日时长。
-- `--goal ""` 清空目标。
+- `--region unset` 或 `--region ""` 清空地区。
+- `--exam unset` 或 `--exam ""` 清空考试类型。
+- `--target-date unset` 或 `--target-date ""` 清空考试日期。
+- `--daily-minutes unset` 或 `--daily-minutes ""` 清空每日时长。
+- `--goal unset` 或 `--goal ""` 清空目标。
+
+更新会先校验所有传入字段，全部通过后才写档案；任一字段非法时不会改名，也不会留下半更新状态。
 
 ### 保存学习计划
 
@@ -165,6 +167,8 @@ node scripts/profile.mjs plan --name "张三" --file plan.md
 node scripts/profile.mjs plan --name "张三" --content "计划正文"
 ```
 
+学习计划最多保存 5000 字；超出部分会被截断，脚本返回 `truncated: true`，应告知用户。
+
 ### 覆盖档案
 
 ```bash
@@ -173,7 +177,7 @@ node scripts/profile.mjs overwrite --name "张三" \
   --target-date 2027-03-15 --daily-minutes 180
 ```
 
-覆盖不可恢复，执行前必须让用户明确确认。
+覆盖会保留原档案 id 并重置其它字段。脚本会先校验新字段，再原子写入；新字段非法时旧档案保持不变。覆盖不可恢复，执行前必须让用户明确确认。
 
 ### 列出档案
 

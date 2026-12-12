@@ -43,7 +43,7 @@ data/
 | `createdAt` | string | ISO 时间 |
 | `identity` | `working` / `campus` / `fulltime` / `other` / `null` | 在职 / 应届 / 全职备考 / 其他 / 未设置 |
 | `examTypes` | string[] | `guokao` / `shengkao` / `shiyedanwei` |
-| `region` | string / `null` | 省级行政区名称 |
+| `region` | string / `null` | 省级行政区名称；带“省/市/自治区”后缀会自动归一 |
 | `targetDate` | string / `null` | 目标考试日期，`YYYY-MM-DD` |
 | `dailyMinutes` | number / `null` | 每日可投入分钟数，15–720 |
 | `goal` | string / `null` | 目标分数、岗位或一句话目标，最多 200 字 |
@@ -80,7 +80,9 @@ data/
 - 缺少 `dailyMinutes` → `null`。
 - 缺少 `goal` → `null`。
 - 缺少 `studyPlan` → `null`。
+- 旧档案中的中文身份（在职 / 应届 / 全职 / 全职备考 / 其他）会自动映射到 `working` / `campus` / `fulltime` / `other`。
 - `schemaVersion` 为 1 的旧档案会按当前结构读取，保存时写为 2。
+- 学习计划超过 5000 字时，写入会截断并在命令输出中返回 `truncated: true`。
 
 以下情况会标记为 blocked 或 invalid，不会直接写回：
 

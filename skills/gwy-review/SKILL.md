@@ -1,6 +1,6 @@
 ---
 name: gwy-review
-description: 公考（国考/省考/事业单位）复盘与错题管理：把错题、套卷、模考和阶段数据转成可执行的改进项，管理本地错题本，安排间隔复习，诊断正确率平台期。用户说“帮我复盘一下”“整理错题本”“分析这次模考”“正确率上不去”“这道题又错了”“安排复习计划”“看看我最近的学习数据”时使用。Use to review mistakes, mock exams, and study data, and to manage a local spaced-repetition error book.
+description: 公考（国考/省考/事业单位）复盘与错题管理：把错题、套卷、模考和阶段数据转成可执行的改进项，管理本地错题本，安排错题复习计划与间隔复习，诊断正确率平台期。用户说“帮我复盘一下”“整理错题本”“分析这次模考”“正确率上不去”“这道题又错了”“安排错题复习计划”“看看我最近的复盘数据”时使用。Use to review mistakes, mock exams, and study data, and to manage a local spaced-repetition error book.
 compatibility: 需要 Node.js 20+；错题脚本只用 Node 标准库；数据只写入当前工作目录下的 data/review/，该目录应加入 .gitignore
 metadata:
   author: ai-agent-gwy
@@ -30,7 +30,7 @@ metadata:
 - 用户要整理错题、建立错题本、查看待复习错题。
 - 用户刚做完一套卷或一次模考，要分析分数、时间分配和取舍。
 - 用户说“正确率上不去”“某个模块总是错”“刷了很多题没效果”。
-- 用户要制定阶段复盘节奏，或检查最近的学习数据。
+- 用户要制定阶段复盘节奏，或检查最近的错题与复盘数据。
 - 用户要把错题按题型、错因、复习状态管理起来。
 
 ## 何时不使用
@@ -71,7 +71,7 @@ metadata:
 
 ## 第三步：使用错题本脚本
 
-数据只写入当前工作目录的 `data/review/records.json`。所有命令输出 JSON，代理读取 `ok`、`status`、`message`、`record`、`records`、`stats` 字段，向用户展示简洁结果。
+数据只写入当前工作目录的 `data/review/records.json`。所有命令输出 JSON，代理读取 `ok`、`status`、`message`、`record`、`records`、`stats` 字段，向用户展示简洁结果。脚本路径相对本技能目录；实际运行时使用技能目录中 `scripts/review.mjs` 的实际路径，并把 `--root` 指向用户工作目录，避免把错题写进技能安装目录。
 
 ### 记录一道错题
 
@@ -104,13 +104,15 @@ node scripts/review.mjs due
 node scripts/review.mjs due --date 2026-12-20
 ```
 
+不带 `--date` 时按本机本地日期计算到期。
+
 ### 完成一次复习
 
 ```bash
 node scripts/review.mjs done --id "<错题 id>" --note "遮住答案重做，这次做对了"
 ```
 
-脚本按 1、3、7、14、30、60 天递增间隔安排下次复习；完成第 6 次后自动标记为已掌握。
+脚本按 1、3、7、14、30、60 天递增间隔安排下次复习；完成第 6 次后自动标记为已掌握。同一天对同一道错题重复执行 `done` 会被拒绝，避免重复推进间隔；确实补录时用 `--date` 指定实际复习日期。
 
 ### 标记掌握 / 归档 / 删除
 

@@ -27,9 +27,11 @@
    - 路径不越界。
 2. 验证通过后内联：
    - `<img src>` → `data:` URL。
-   - `<link rel="stylesheet">` → `<style>`，并递归处理 CSS 中的 `url()` 和 `@import`。
+   - `<link rel="stylesheet">` → `<style>`，并递归处理 CSS 中的 `url()` 和 `@import`（含 `@import url(...)`）。
+   - 已存在的 `<style>` 块中的 `url()` 和 `@import` 同样递归内联。
    - `<script src>` → 内联脚本内容。
    - `<source src>` → `data:` URL。
+   - 本地路径中的 `?query` 和 `#hash` 会被忽略后再查找文件。
 3. 已经是 `data:` URL 的资源保持不变。
 4. 任何资源不可达都会终止操作，不产生半成品文件。
 5. 输出文件名为 `<原名>-inlined.html`，与原始文件同目录。
