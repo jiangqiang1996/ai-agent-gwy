@@ -186,15 +186,15 @@ function checkScripts() {
 }
 
 function checkRuntime() {
-  const runtime = join(skillsDir, "gwy-export-html", "scripts", "vendor", "runtime");
+  const runtime = join(skillsDir, "gwy-export", "scripts", "vendor", "runtime");
   if (!existsSync(runtime)) {
-    errors.push("gwy-export-html: 缺少 vendor/runtime，请运行 npm run build:vendor");
+    errors.push("gwy-export: 缺少 vendor/runtime，请运行 npm run build:vendor");
     return;
   }
   const required = ["katex.min.css", "mermaid.min.js", "chart.umd.min.js", "d3.min.js", "markmap-view.js", "markmap-toolbar.js", "markmap-toolbar.css"];
   for (const file of required) {
     if (!existsSync(join(runtime, file))) {
-      errors.push(`gwy-export-html: vendor/runtime 缺少 ${file}`);
+      errors.push(`gwy-export: vendor/runtime 缺少 ${file}`);
     }
   }
 }

@@ -17,12 +17,24 @@ function run(root, args) {
 test("profile create, check, stats, update, plan and overwrite", () => {
   const root = mkdtempSync(join(tmpdir(), "gwy-profile-"));
   try {
-    const created = run(root, ["create", "--name", "张三", "--exam", "guokao,shengkao", "--region", "广东", "--identity", "working"]);
+    const created = run(root, [
+      "create",
+      "--name", "张三",
+      "--exam", "guokao,shengkao",
+      "--region", "广东",
+      "--identity", "working",
+      "--target-date", "2027-03-15",
+      "--daily-minutes", "120",
+      "--goal", "省考行测 70 分",
+    ]);
     assert.equal(created.payload.ok, true);
     assert.equal(created.payload.status, "created");
     assert.deepEqual(created.payload.profile.examTypes, ["guokao", "shengkao"]);
     assert.equal(created.payload.profile.region, "广东");
     assert.equal(created.payload.profile.identity, "working");
+    assert.equal(created.payload.profile.targetDate, "2027-03-15");
+    assert.equal(created.payload.profile.dailyMinutes, 120);
+    assert.equal(created.payload.profile.goal, "省考行测 70 分");
 
     const checked = run(root, ["check", "--name", "张三"]);
     assert.equal(checked.payload.status, "existing");
@@ -30,12 +42,26 @@ test("profile create, check, stats, update, plan and overwrite", () => {
     const stats = run(root, ["stats", "--name", "张三"]);
     assert.equal(stats.payload.ok, true);
     assert.match(stats.payload.message, /张三/);
+    assert.match(stats.payload.message, /2027-03-15/);
+    assert.match(stats.payload.message, /120 分钟/);
 
-    const updated = run(root, ["update", "--name", "张三", "--new-name", "李四", "--region", "江苏", "--identity", "campus"]);
+    const updated = run(root, [
+      "update",
+      "--name", "张三",
+      "--new-name", "李四",
+      "--region", "江苏",
+      "--identity", "fulltime",
+      "--target-date", "2027-04-20",
+      "--daily-minutes", "240",
+      "--goal", "省考行测 75 分",
+    ]);
     assert.equal(updated.payload.ok, true);
     assert.equal(updated.payload.profile.name, "李四");
     assert.equal(updated.payload.profile.region, "江苏");
-    assert.equal(updated.payload.profile.identity, "campus");
+    assert.equal(updated.payload.profile.identity, "fulltime");
+    assert.equal(updated.payload.profile.targetDate, "2027-04-20");
+    assert.equal(updated.payload.profile.dailyMinutes, 240);
+    assert.equal(updated.payload.profile.goal, "省考行测 75 分");
 
     const planned = run(root, ["plan", "--name", "李四", "--content", "第一阶段：基础"]);
     assert.equal(planned.payload.ok, true);
@@ -75,11 +101,29 @@ test("legacy profile without id keeps the file stem as id", () => {
     const loaded = run(root, ["load", "--name", "旧用户"]);
     assert.equal(loaded.payload.ok, true);
     assert.equal(loaded.payload.profile.id, "legacy");
+    assert.equal(loaded.payload.profile.targetDate, null);
+    assert.equal(loaded.payload.profile.dailyMinutes, null);
+    assert.equal(loaded.payload.profile.goal, null);
 
     const updated = run(root, ["update", "--name", "旧用户", "--region", "北京"]);
     assert.equal(updated.payload.ok, true);
     assert.equal(updated.payload.profile.id, "legacy");
     assert.equal(existsSync(join(usersDir, "legacy.json")), true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("profile can clear optional fields", () => {
+  const root = mkdtempSync(join(tmpdir(), "gwy-profile-"));
+  try {
+    run(root, ["create", "--name", "钱八", "--identity", "fulltime", "--target-date", "2027-03-15", "--daily-minutes", "180", "--goal", "行测 70"]);
+    const cleared = run(root, ["update", "--name", "钱八", "--identity", "unset", "--target-date", "", "--daily-minutes", "", "--goal", ""]);
+    assert.equal(cleared.payload.ok, true);
+    assert.equal(cleared.payload.profile.identity, null);
+    assert.equal(cleared.payload.profile.targetDate, null);
+    assert.equal(cleared.payload.profile.dailyMinutes, null);
+    assert.equal(cleared.payload.profile.goal, null);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -95,6 +139,14 @@ test("profile rejects invalid region and duplicate names", () => {
     const invalid = run(root, ["create", "--name", "王五", "--region", "火星"]);
     assert.equal(invalid.payload.ok, false);
     assert.match(invalid.payload.error, /无效地区/);
+
+    const invalidDate = run(root, ["create", "--name", "赵六", "--target-date", "2027-02-31"]);
+    assert.equal(invalidDate.payload.ok, false);
+    assert.match(invalidDate.payload.error, /无效考试日期/);
+
+    const invalidMinutes = run(root, ["create", "--name", "孙七", "--daily-minutes", "5"]);
+    assert.equal(invalidMinutes.payload.ok, false);
+    assert.match(invalidMinutes.payload.error, /每日时长/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

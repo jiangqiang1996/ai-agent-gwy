@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "ai-agent-gwy",
-  "version": "1.0.1",
-  "description": "公务员/事业单位考试通用 Agent Skills 合集：知识点总结、题目讲解、学习计划、状元视角、用户档案、判题与 Markdown / HTML 导出。",
+  "version": "2.0.0",
+  "description": "公务员/事业单位考试学习辅导 Agent Skills 合集：学情规划、考点精讲、题目讲解、判分批改、复盘错题、申论素材、面试训练、学习档案与资料导出。",
   "author": {
     "name": "jiangqiang"
   },
@@ -15,15 +15,18 @@
     "guokao",
     "shengkao",
     "xingce",
-    "shenlun"
+    "shenlun",
+    "interview"
   ],
   "skills": [
-    "./skills/gwy-coach",
-    "./skills/gwy-explain-question",
-    "./skills/gwy-profile",
+    "./skills/gwy-plan",
+    "./skills/gwy-tutor",
+    "./skills/gwy-explain",
     "./skills/gwy-grade",
-    "./skills/gwy-export-markdown",
-    "./skills/gwy-export-html",
-    "./skills/gwy-inline-html"
+    "./skills/gwy-review",
+    "./skills/gwy-material",
+    "./skills/gwy-interview",
+    "./skills/gwy-profile",
+    "./skills/gwy-export"
   ]
 }

@@ -1,40 +1,381 @@
 # AI Agent Gwy Skills
 
-**公务员 / 事业单位考试通用 Agent Skills 合集** —— 把行测、申论、题目讲解、备考计划、学习档案、判题与 Markdown / HTML 导出，做成一组可移植的 AI 代理技能。
+**公务员 / 事业单位考试学习辅导 Agent Skills 合集** —— 围绕“诊断 → 规划 → 学习 → 练习 → 判分 → 复盘 → 面试 → 导出”的学习闭环，把公考备考中会遇到的问题拆成一组可单独安装、可组合使用的技能。
 
 遵循 [Agent Skills 规范](https://agentskills.io/specification)，可安装到 **Claude Code、Codex、Cursor、OpenCode、GitHub Copilot、Gemini CLI、Cline、Windsurf、Amp、Roo Code、Kiro、OpenClaw** 等 40+ 宿主。
 
 - 纯 **SKILL.md + Node.js 脚本**，无插件、无宿主 SDK、无运行时服务
 - 每个技能**自包含**：只装一个也能独立使用，技能之间零交叉引用
 - **用户只需要 `skills/` 目录**；仓库里的 `tools/`、`.github/` 只用于开发、校验和发版，不随技能运行
+- 学习档案、错题本只保存在本地 `data/`，不上传、不联网
 - 内置 HTML 渲染器与运行时库，无需 `npm install` 即可导出离线网页
-- 学习档案只保存在本地 `data/`，不上传、不联网
 
 ---
 
-## 项目特色
+## 学习闭环
 
-### 1. 总结优先，而不是一上来就刷题
+```mermaid
+flowchart LR
+    P[学习档案] --> A[学情诊断与规划]
+    A --> B[考点精讲]
+    A --> C[题目精讲]
+    B --> C
+    C --> D[判分批改]
+    D --> E[复盘与错题]
+    E --> A
+    B --> F[申论与面试素材]
+    E --> G[面试训练]
+    F --> G
+    B --> H[资料导出]
+    C --> H
+    E --> H
+    G --> H
+```
 
-`gwy-coach` 先判断用户要的是知识点总结、模块框架、经典例题、备考计划还是状元经验，再加载对应的老师/状元角色卡，用 2–4 个互补视角组织答案。默认先搭框架、再讲易错、最后补 1 个代表性例题。
+这套技能不是“一个万能助教”，而是按学习环节分工：
 
-### 2. 题目讲解有确认门控
+- **先搞清楚目标、时间、基础**，再决定学什么、怎么学。
+- **知识点和题目分开处理**：一个讲体系，一个讲具体题。
+- **做完题要判分、归因、复盘**，否则刷题只是重复。
+- **申论素材和面试单独训练**，因为它们的能力结构不同。
+- **学习档案和导出是支撑层**，让过程可延续、结果可复习。
 
-`gwy-explain-question` 支持图片题、文字题、文件中的题目。系统先把题面收敛成结构化 `QuestionArtifact`；置信度不高或题面不完整时，必须先让用户确认，绝不硬讲。
+### 为什么是这 9 个技能
 
-### 3. 图示用代码画，不用文字描述
+重构前，技能更像“按输出格式分组”：知识讲解、题目讲解、档案、判分，再加三个导出工具。实际备考中，用户遇到的问题并不是按格式出现的，而是按学习阶段出现的：不知道怎么开始、计划执行不下去、知识点不成体系、题目不会做、做完不知道差在哪、错题反复错、申论没素材、进面不会答。
 
-图形推理、几何、行程、资料图表等必须用 SVG / Canvas / Mermaid / Chart.js / Markmap 代码块绘制。图推题的题干和 A/B/C/D 选项都要画完整图案，达到真题级视觉密度。
+因此这次重构按“学习环节 + 问题类型”重新拆分：
 
-### 4. Markdown 是唯一真源，HTML 是渲染结果
+| 原来的能力 | 现在的位置 |
+|---|---|
+| 知识讲解 + 备考计划混在一个总入口 | 拆成 `gwy-plan`（诊断与规划）和 `gwy-tutor`（考点精讲） |
+| 题目讲解 | `gwy-explain`，保留题面确认门控，补充综应/公基 |
+| 判分 | `gwy-grade`，补充分题型评分细则和批改话术 |
+| 学习档案 | `gwy-profile`，补充考试日期、每日时长、目标和身份类型 |
+| 三个导出工具 | 合并为 `gwy-export`，按 Markdown → HTML → 单文件三步组织 |
+| 缺失的环节 | 新增 `gwy-review`（复盘/错题）、`gwy-material`（申论/面试素材）、`gwy-interview`（面试训练） |
 
-- `gwy-export-markdown`：先落成可编辑的 `.md`。
-- `gwy-export-html`：从 `.md` 生成带公式、图表、目录、答案折叠、题目涂鸦板的 HTML 离线包。
-- `gwy-inline-html`：把 HTML + 资源目录内联成单文件，方便分享。
+拆分原则：
 
-### 5. 纯技能，装一个就能用
+1. **一个技能解决一类问题**，触发词不重叠，避免“什么都找同一个技能”。
+2. **知识点和具体题目分开**，因为一个要体系，一个要逐题确认。
+3. **判分和复盘分开**，判分看单题/单篇，复盘看长期数据和错因。
+4. **计划与知识分开**，计划回答“怎么安排”，知识回答“怎么学”。
+5. **面试独立**，因为面试的能力结构、训练方式和笔试差异很大。
+6. **每个技能自包含**，不引用其它技能；组合方式由用户在 README 的流程里选择。
 
-每个技能都是自包含的 `SKILL.md` + Node 脚本；需要第三方渲染能力时，依赖已打包进技能的 vendor 产物。技能之间**零交叉引用**，可以整套安装，也可以只拷走一个独立使用。
+---
+
+## 技能一览
+
+| 技能 | 解决的问题 | 典型触发 | 产物 / 依赖 |
+|---|---|---|---|
+| `gwy-plan` | 不知道从哪开始、怎么安排时间、计划完不成、国考还是省考、怎么选岗 | “帮我制定备考计划”“每天只有一小时”“还剩三个月来得及吗” | 学情诊断、阶段计划、每周任务、每日动作；纯 Markdown |
+| `gwy-tutor` | 某个模块/题型不懂，需要知识框架、方法、易错点和经典例题 | “讲讲图形推理”“资料分析公式”“申论大作文怎么立意” | 知识框架、方法清单、易错辨析、1 道例题；纯 Markdown |
+| `gwy-explain` | 拿到一道具体题，不知道为什么选这个、错项错在哪 | “这道题怎么做”“为什么选 B”“分析这张题图” | 题面确认、知识点、解题步骤、选项辨析；纯 Markdown，图片题需多模态 |
+| `gwy-grade` | 做完题想知道对错、申论/综应能得多少分、差在哪 | “这答案能得多少分”“批改一下这篇大作文” | 客观题判分、主观题四维评分、得分点/失分点/改写示例；Node.js |
+| `gwy-review` | 错题散、正确率上不去、模考不会复盘、不知道复习什么 | “整理错题本”“分析这次模考”“正确率上不去” | 错题本、错因分布、间隔复习、模考复盘；Node.js + 本地 `data/review/` |
+| `gwy-material` | 申论没素材、面试只会说套话、时政不会整理 | “积累申论素材”“整理时政热点”“给我一些人物事例” | 主题素材卡、主题矩阵、素材配题练习；纯 Markdown |
+| `gwy-interview` | 进面后不知道怎么练、答题卡壳、无领导/结构化小组没经验 | “面试怎么准备”“帮我模拟面试”“无领导怎么练” | 审题框架、示范作答、模拟追问、五维点评；纯 Markdown |
+| `gwy-profile` | 每次都要重复说考试类型、地区、身份、目标、时间 | “记录一下我的情况”“查看我的资料”“保存这份计划” | 本地学习档案、目标、时间约束、学习计划；Node.js + 本地 `data/` |
+| `gwy-export` | 想把总结、讲解、计划保存成可复习/可分享的文件 | “导出成 markdown”“做成网页”“变成单文件” | Markdown → HTML → 单文件；Node.js + 内置渲染器 |
+
+---
+
+## 技能详解
+
+### 1. `gwy-plan`：学情诊断与备考规划
+
+**作用**：先判断用户处在什么阶段、目标是什么、约束有哪些，再把目标拆成阶段计划、每周任务、每日动作和复盘节点。
+
+**适合**：
+
+- 刚开始备考，不知道第一步做什么。
+- 要制定、重排或调整国考/省考/事业单位计划。
+- 给出剩余时间、每天可用时长，判断“来不来得及”。
+- 比较国考与省考、不同地区、不同岗位方向。
+- 计划执行不下去，需要诊断卡点和调整。
+
+**不适合**：系统讲知识点、讲一道具体题、判分、分析长期错题。
+
+**输出**：五段式诊断（现状、目标差距、主要矛盾、优先级、风险）+ 四层计划（阶段、每周、每日、复盘）+ 取舍建议。
+
+**关键文件**：`references/diagnosis.md`（诊断问卷、目标定位、选岗）、`references/study-plan.md`（计划模板）、`references/plan-adjustment.md`（计划调整）、`references/exam-calendar.md`（考试流程与节点）、`references/resources.md`（资料选择）、`references/roles/`（在职/应届 × 国考/省考 4 张经验卡）。
+
+**依赖**：纯 Markdown，无脚本。
+
+---
+
+### 2. `gwy-tutor`：考点精讲
+
+**作用**：把一类题或一个模块讲成可复用的知识框架和方法体系，再配少量经典例题帮助理解。
+
+**适合**：
+
+- 总结言语、数量、判断、资料、常识、政治理论、科学推理、申论、公共基础知识。
+- 梳理知识框架、比较题型、理解方法适用条件。
+- 问“这个模块怎么学”“这类题怎么识别”“公式怎么用”“大作文怎么立意”。
+- 需要 1 道代表性经典例题。
+
+**不适合**：具体题目讲解、制定计划、判分、错题复盘、导出。
+
+**输出**：单角色长回答（考什么 → 知识框架 → 核心方法 → 易错辨析 → 经典例题 → 复习建议）或多角色互补判断 + 总结。
+
+**关键文件**：`references/routing.md`（科目路由）、`references/knowledge-map.md`（知识地图）、`references/exam-context.md`（国考/省考/事业单位与地区语境）、`references/roles/`（9 张学科老师卡）、`references/output-format.md`（题目与图示规范）。
+
+**依赖**：纯 Markdown。图形题、几何题、资料图表使用 SVG/Canvas/Mermaid/Chart.js/Markmap 代码块绘制。
+
+---
+
+### 3. `gwy-explain`：题目精讲
+
+**作用**：把用户提供的题目收敛成结构化题面，确认无误后，先总结知识点，再讲清解题步骤、选项辨析和易错点。
+
+**适合**：
+
+- 图片题、文字题、文件中的题目。
+- 行测、申论、事业单位职测/综应、公共基础知识。
+- 用户问“这道题为什么选 B”“讲讲这个材料题”“这道申论题怎么答”。
+
+**不适合**：批量出题、制定计划、判分、导出。
+
+**输出**：`QuestionArtifact`（题面、布局、置信度、完整度、未识别区域）+ 确认门控 + 五段讲解（考什么、解题步骤、选项辨析、易错点、同类题提醒）。
+
+**关键文件**：`references/question-artifact.md`（题面契约与确认门控）、`references/subject-playbook.md`（分科目讲解手册，含综应和公基）。
+
+**依赖**：纯 Markdown；图片题依赖宿主多模态识别能力。
+
+---
+
+### 4. `gwy-grade`：判分与批改
+
+**作用**：客观题做确定性选项对比；主观题按内容、结构、语言、题型规范四个维度给分档、得分点、失分点和改进建议。
+
+**适合**：
+
+- 给出自己的选项和正确答案，想知道对错。
+- 上传/粘贴申论小题、大作文、综应答案，想知道大概分数和失分点。
+- 对比两版答案、找差距。
+- 批量判客观题。
+
+**不适合**：讲一道新题、制定计划、分析长期错题趋势、预测真实考试分数。
+
+**输出**：客观题判分 JSON/结论；主观题档位 + 区间分 + 评分假设 + 得分点 + 失分点 + 改写示例。
+
+**关键文件**：`scripts/grade.mjs`（客观题规范化对比）、`references/objective.md`（客观题规则）、`references/subjective.md`（分题型评分细则）、`references/feedback.md`（批改话术）。
+
+**依赖**：Node.js 20+；脚本只用标准库。
+
+---
+
+### 5. `gwy-review`：复盘与错题管理
+
+**作用**：把错题、套卷、模考和阶段数据转成可执行的改进项，管理本地错题本，按间隔重复安排复习。
+
+**适合**：
+
+- 整理错题本、查看今天该复习什么。
+- 刚做完一套卷/模考，要分析分数结构、时间分配和取舍。
+- 正确率上不去、同类题反复错、刷题没效果。
+- 要制定日/周/月复盘节奏。
+
+**不适合**：讲一道新题、判一篇申论、制定从零开始的长期计划、纯情绪宣泄。
+
+**输出**：错因分类（知识盲区/方法不会/审题错误/计算失误/时间不够/蒙错/状态问题）+ 1–3 个改进动作 + 验证方式 + 错题本记录。
+
+**关键文件**：`scripts/review.mjs`（错题本增删查改、到期复习、统计）、`references/error-book.md`（错题规范）、`references/mock-review.md`（套卷/模考复盘）、`references/review-cycle.md`（复盘周期与平台期）。
+
+**依赖**：Node.js 20+；数据只写 `data/review/`。
+
+---
+
+### 6. `gwy-material`：申论与面试素材
+
+**作用**：按主题整理时政热点、政策表述、人物事例、数据案例、名言金句，并训练用户把素材用到申论和面试中。
+
+**适合**：
+
+- 申论大作文没素材、综合分析不会展开。
+- 面试只会说套话、案例少。
+- 要整理某个主题的素材卡、主题矩阵。
+- 要给一道题配素材、做素材论证练习。
+
+**不适合**：系统讲申论题型方法、批改整篇答案、制定计划、模拟面试。
+
+**输出**：素材卡（主题、背景、事实、观点、适用题型、使用示例、注意事项）+ 主题矩阵 + 素材配题/论证/口述练习。
+
+**关键文件**：`references/material-card.md`（素材卡模板）、`references/topic-bank.md`（12 个高频主题）、`references/usage.md`（申论/面试用法）、`references/sources.md`（来源与核实）。
+
+**依赖**：纯 Markdown；时政内容需要联网核验或用户提供来源。
+
+---
+
+### 7. `gwy-interview`：面试训练
+
+**作用**：帮用户判断面试形式、拆解答题结构、做模拟面试和点评，覆盖结构化面试、无领导小组讨论、结构化小组。
+
+**适合**：
+
+- 第一次进面，不知道从哪开始。
+- 练综合分析、组织管理、人际沟通、应急应变、自我认知、言语表达、材料题。
+- 要模拟面试、追问、压力测试。
+- 答题卡壳、内容空泛、逻辑乱、超时。
+
+**不适合**：学笔试知识点、批改申论、整理素材、预测面试题。
+
+**输出**：审题要点 + 答题框架 + 口语化示范作答 + 模拟追问 + 五维点评（审题、内容、结构、表达、时间）+ 下一次训练动作。
+
+**关键文件**：`references/question-types.md`（七大题型框架）、`references/mock-interview.md`（模拟流程与评分表）、`references/scoring.md`（表达与评分维度）、`references/leaderless.md`（无领导/结构化小组）。
+
+**依赖**：纯 Markdown；需要宿主交互式提问能力做模拟面试。
+
+---
+
+### 8. `gwy-profile`：学习档案
+
+**作用**：管理考试类型、地区、身份、考试日期、每日可投入时间、目标、学习计划，减少重复提问，让规划和复盘基于同一套约束。
+
+**适合**：
+
+- 第一次使用，创建档案。
+- 查看/修改个人资料、目标、时间约束。
+- 保存学习计划。
+- 覆盖旧档案、重新开始。
+
+**不适合**：只问知识点/题目、不需要读写档案、要求云端同步或保存敏感信息。
+
+**输出**：本地 `data/users/<uuid>.json` 档案 + 名字索引；JSON 结果，代理转成简洁摘要。
+
+**关键文件**：`scripts/profile.mjs`（check/create/load/stats/update/plan/overwrite/list）、`references/schema.md`（数据结构）。
+
+**依赖**：Node.js 20+；数据只写 `data/`。
+
+---
+
+### 9. `gwy-export`：学习资料导出
+
+**作用**：把学习内容保存为 Markdown，再转成带公式、图表、目录、答案折叠、涂鸦板的离线 HTML，需要时内联成单文件。
+
+**适合**：
+
+- 保存知识点总结、题目讲解、计划、复盘。
+- 要网页、公式、流程图、数据图表、思维导图、折叠答案、涂鸦板。
+- 要单文件、离线分享、长期归档。
+
+**不适合**：PDF/Word/PPT、图片压缩、加密、直接编辑 HTML。
+
+**输出**：
+
+- Markdown：`output/<标题>-<时间戳>.md`。
+- HTML：`output/<标题>-<时间戳>.html` + `<同名>-assets/` 资源目录。
+- 单文件：`output/<标题>-<时间戳>-inlined.html`。
+
+**关键文件**：`scripts/export-markdown.mjs`、`scripts/convert-md-to-html.mjs`、`scripts/inline-html.mjs`、`scripts/vendor/`（渲染器、内联器、离线运行时库）、`references/markdown.md`、`references/html.md`、`references/inline.md`、`references/syntax.md`。
+
+**依赖**：Node.js 20+；渲染器与运行时库已打包，无需 `npm install`。
+
+---
+
+## 一般使用流程
+
+### 最小可用组合
+
+如果只想先开始，不需要一次装完：
+
+```text
+gwy-plan（先定目标和计划）
+  → gwy-tutor（按计划学知识点）
+  → gwy-explain（遇到不会的题就讲）
+  → gwy-export（把笔记导出来复习）
+```
+
+### 完整学习闭环
+
+#### 第 1 步：建立学习档案
+
+告诉代理你的考试类型、地区、身份、考试日期、每天可投入时间、目标。代理会创建本地档案，后续需要时可以直接加载，不必每次从头说明。
+
+```text
+我是广东在职考生，准备省考，目标日期 2027 年 3 月，每天大概 1 小时，行测目标 70 分。
+```
+
+#### 第 2 步：学情诊断与规划
+
+如果已经建立档案，先把档案中的考试类型、地区、身份、考试日期、每日时长和目标告诉代理；代理会基于这些约束做诊断。还没有档案时，代理会先问清基础、剩余时间、薄弱模块，再给诊断和四层计划。计划要能落到每天的具体动作。
+
+```text
+帮我看看现在的情况，排一个 3 个月计划。
+```
+
+#### 第 3 步：按计划学知识点
+
+每个模块先要框架，再要方法和易错点，最后用 1 道经典例题验证。
+
+```text
+先梳理资料分析的公式体系，再给我一道代表性例题。
+```
+
+#### 第 4 步：做题与讲题
+
+遇到具体题，直接发文字或图片。题面不清晰时，代理会先让你确认，再讲解。
+
+```text
+这道题为什么选 B？（附题目图片）
+```
+
+#### 第 5 步：判分与批改
+
+客观题对答案；申论、综应、大作文按四维评分，给得分点、失分点和改写示例。
+
+```text
+这是我写的申论大作文，帮我按考试标准批改一下。
+```
+
+#### 第 6 步：复盘与错题
+
+把错题记录到本地错题本，按 1、3、7、14、30、60 天复习；套卷和模考按分数结构、时间分配、取舍复盘。
+
+```text
+帮我把这道错题记下来，按间隔复习安排。
+分析一下这次模考，主要问题在哪。
+```
+
+#### 第 7 步：素材积累
+
+按主题整理素材卡，每条素材有来源、观点、适用题型和使用示例；用“素材配题/论证/口述”验证会不会用。
+
+```text
+帮我整理基层治理主题的素材，每个角度给我一条能用的。
+```
+
+#### 第 8 步：面试训练
+
+进面后按目标形式练审题、框架、口述和追问；无领导/结构化小组单独练互评和回应。
+
+```text
+帮我模拟一道结构化面试题，我答完你追问并点评。
+```
+
+#### 第 9 步：导出复习资料
+
+把总结、讲解、计划导出为 Markdown；需要公式、图表、折叠答案时转 HTML；需要单文件分享时内联。
+
+```text
+把刚才的资料分析总结导出成 HTML，要能离线打开。
+```
+
+### 不同场景的推荐组合
+
+| 场景 | 推荐流程 |
+|---|---|
+| 从零开始 | `gwy-profile` → `gwy-plan` → `gwy-tutor` → `gwy-export` |
+| 日常刷题 | `gwy-explain` → `gwy-grade` → `gwy-review` |
+| 正确率平台期 | `gwy-review` → `gwy-tutor`（补方法）→ `gwy-explain`（验证） |
+| 申论备考 | `gwy-tutor`（题型方法）→ `gwy-material`（素材）→ `gwy-grade`（批改）→ `gwy-review`（复盘） |
+| 考前冲刺 | `gwy-review`（错题/模考）→ `gwy-plan`（调整节奏）→ `gwy-export`（资料归档） |
+| 面试准备 | `gwy-profile`（考情）→ `gwy-interview`（模拟）→ `gwy-material`（素材）→ `gwy-review`（复盘） |
+
+> 技能之间零交叉引用，代理不会自动调用另一个技能；你需要什么就触发什么，或按上表组合使用。
 
 ---
 
@@ -47,7 +388,7 @@
 npx skills add https://github.com/jiangqiang1996/ai-agent-gwy.git
 
 # 只装一个技能，装到指定宿主
-npx skills add https://github.com/jiangqiang1996/ai-agent-gwy.git --skill gwy-coach -a claude-code
+npx skills add https://github.com/jiangqiang1996/ai-agent-gwy.git --skill gwy-plan -a claude-code
 
 # 装到多个宿主
 npx skills add https://github.com/jiangqiang1996/ai-agent-gwy.git -a claude-code -a cursor -a opencode
@@ -81,25 +422,40 @@ npx skills add https://github.com/jiangqiang1996/ai-agent-gwy.git --list
 
 ```text
 skills/
-  gwy-coach/
-  gwy-explain-question/
-  gwy-profile/
+  gwy-plan/
+  gwy-tutor/
+  gwy-explain/
   gwy-grade/
-  gwy-export-markdown/
-  gwy-export-html/
-  gwy-inline-html/
+  gwy-review/
+  gwy-material/
+  gwy-interview/
+  gwy-profile/
+  gwy-export/
 ```
 
 每个技能目录内的 `references/`、`scripts/`、`tests/` 都是该技能的自包含资产。用户运行时**不需要**仓库根目录的 `tools/`、`package.json`、`.github/`。
+
+### 从 1.x 升级
+
+v2 重构了技能职责与目录名：
+
+| 1.x | 2.x |
+|---|---|
+| `gwy-coach` | 拆分为 `gwy-plan`（诊断与规划）+ `gwy-tutor`（考点精讲） |
+| `gwy-explain-question` | `gwy-explain` |
+| `gwy-export-markdown`、`gwy-export-html`、`gwy-inline-html` | 合并为 `gwy-export` |
+| 无 | 新增 `gwy-review`、`gwy-material`、`gwy-interview` |
+
+升级前先移除旧技能目录，再安装新技能，避免旧触发词和新触发词同时存在。已有的本地学习档案会按新结构读取，缺少的字段自动补为未设置。
 
 ### 环境要求
 
 | 技能 | 要求 |
 |---|---|
-| 纯 Markdown 技能（`gwy-coach`、`gwy-explain-question`） | 无额外依赖 |
-| `gwy-profile`、`gwy-grade`、`gwy-export-markdown` | Node.js 20+ |
-| `gwy-export-html` | Node.js 20+；渲染器与运行时库已随技能打包，无需 `npm install` |
-| `gwy-inline-html` | Node.js 20+；内联器已随技能打包，无需 `npm install`；含远程资源时需要网络 |
+| `gwy-plan`、`gwy-tutor`、`gwy-material`、`gwy-interview` | 纯 Markdown，无额外依赖 |
+| `gwy-explain` | 纯 Markdown；图片题依赖宿主多模态识别能力 |
+| `gwy-profile`、`gwy-grade`、`gwy-review` | Node.js 20+ |
+| `gwy-export` | Node.js 20+；渲染器与运行时库已随技能打包，无需 `npm install` |
 
 ---
 
@@ -107,16 +463,16 @@ skills/
 
 ```bash
 # 卸载指定技能（交互确认）
-npx skills remove gwy-coach
+npx skills remove gwy-plan
 
 # 指定技能 + 跳过确认
-npx skills remove -s gwy-coach -y
+npx skills remove -s gwy-plan -y
 
 # 只从指定宿主移除
-npx skills remove -s gwy-coach -a opencode -y
+npx skills remove -s gwy-plan -a opencode -y
 
 # 卸载全局安装的技能
-npx skills remove -s gwy-coach -g -y
+npx skills remove -s gwy-plan -g -y
 
 # 卸载全部技能
 npx skills remove --all
@@ -133,85 +489,68 @@ npx skills remove --all
 |---|---|
 | 查看仓库里有哪些技能 | `npx skills add <repo> --list` |
 | 安装（交互选择） | `npx skills add <repo>` |
-| 安装（指定技能 + 宿主） | `npx skills add <repo> --skill gwy-coach -a opencode` |
+| 安装（指定技能 + 宿主） | `npx skills add <repo> --skill gwy-plan -a opencode` |
 | 全局安装全部 | `npx skills add <repo> --skill '*' -g -a '*'` |
 | 查看已安装 | `npx skills list` |
 | 更新 | `npx skills update` |
-| 更新指定技能 | `npx skills update gwy-coach` |
-| 卸载 | `npx skills remove -s gwy-coach -y` |
-| 临时用一次（不安装） | `npx skills use <repo>@gwy-coach` |
+| 更新指定技能 | `npx skills update gwy-plan` |
+| 卸载 | `npx skills remove -s gwy-plan -y` |
+| 临时用一次（不安装） | `npx skills use <repo>@gwy-plan` |
 
 > 本仓库地址：`https://github.com/jiangqiang1996/ai-agent-gwy.git`
 > 如果你使用 Gitee 镜像，把地址替换为对应仓库地址即可。
 
 ---
 
-## 技能目录
-
-| 技能 | 用途 |
-|---|---|
-| `gwy-coach` | **公考辅导总入口**：行测/申论知识点总结、模块框架、跨模块策略、经典例题、状元经验、备考计划。内置 13 张老师/状元角色卡，单会话内多视角编排 |
-| `gwy-explain-question` | **题目讲解**：图片题、文字题、文件题；先收敛 `QuestionArtifact`，置信度不足时走确认门控；按科目给知识点、解题步骤、选项辨析与易错点 |
-| `gwy-profile` | **学习档案**：创建、加载、查看、更新考试类型/地区/身份，保存学习计划，覆盖旧档案；数据只写本地 `data/` |
-| `gwy-grade` | **判题与评分**：客观题规范化对比；主观题按内容、结构、语言、题型规范四维给分档与改进建议 |
-| `gwy-export-markdown` | **导出 Markdown**：把总结、讲解、计划、题目保存为带时间戳的 `.md` 到 `output/` |
-| `gwy-export-html` | **导出 HTML**：把 `.md` 渲染成带 KaTeX、Mermaid、Chart.js、SVG、Canvas、Markmap、自动目录、答案折叠、题目涂鸦板的离线 HTML 包 |
-| `gwy-inline-html` | **内联 HTML 资源**：把 HTML 引用的图片、CSS、JS、字体内联成单文件离线包 |
-
-### 典型组合
-
-```text
-总结知识点        → gwy-coach
-讲解图片/文字题   → gwy-explain-question
-保存学习档案      → gwy-profile
-制定/调整计划     → gwy-coach（计划模板）
-判分/评分         → gwy-grade
-导出复习资料      → gwy-export-markdown → gwy-export-html → gwy-inline-html
-```
-
----
-
 ## 使用示例
+
+### 学情诊断与计划
+
+> 我是河南应届生，准备省考，每天 3 小时，行测现在 55 分左右，申论没系统学过，帮我排一个 4 个月计划。
+
+代理会先确认地区特色题型、薄弱模块和目标岗位，再给诊断、阶段计划和每周任务。
 
 ### 知识点总结
 
-> 帮我系统梳理一下判断推理的图形推理，先给知识框架，再给一个经典例题。
+> 帮我系统梳理判断推理的图形推理，先给知识框架，再给方法清单，最后来一道经典例题。
 
-系统会加载行测总老师 + 判断推理老师，先给规律清单，再按真题复杂度用 SVG 画出题干与选项。
+代理会加载行测总老师和判断推理老师，按“位置 → 样式 → 属性 → 数量 → 空间”整理规律，并用 SVG 画出题干和选项。
 
 ### 题目讲解
 
 > 这道题选什么？帮我讲一下。（附题目图片）
 
-系统先识别题面；如果图片不清晰或选项残缺，会先把识别结果发给你确认，确认后再讲知识点和解法。
+代理先识别题面；如果图片不清晰或选项残缺，会先把识别结果发给你确认，确认后再讲知识点和解法。
 
-### 备考计划
+### 申论批改
 
-> 我是广东在职考生，准备省考，每天大概 1 小时，帮我排一个 3 个月计划。
+> 这是我写的 2024 省考申论大作文，帮我按考试标准批改，指出立意、分论点和语言的问题。
 
-系统会按在职约束给阶段、每周任务、每日最小动作和复盘节点，并提醒广东科学推理专项。
+代理会给档位、区间分、得分点、失分点和一段改写示例。
 
-### 导出复习资料
+### 错题复盘
 
 ```bash
-# 1. 先导出 Markdown
-node skills/gwy-export-markdown/scripts/export-markdown.mjs \
-  --title "图形推理总结" --input output/.tmp/note.md
+# 记录一道错题
+node skills/gwy-review/scripts/review.mjs add \
+  --topic "资料分析" \
+  --question "2024 国考副省级第 120 题：比重变化" \
+  --correct "B" --mine "C" --reason "计算失误"
 
-# 2. 再转 HTML（默认离线包）
-node skills/gwy-export-html/scripts/convert-md-to-html.mjs \
-  --input output/图形推理总结-2026-12-12-10-30-00Z.md
+# 查看今天该复习什么
+node skills/gwy-review/scripts/review.mjs due
 
-# 3. 需要单文件时内联
-node skills/gwy-inline-html/scripts/inline-html.mjs \
-  --input output/图形推理总结-2026-12-12-10-30-00Z.html
+# 查看统计
+node skills/gwy-review/scripts/review.mjs stats
 ```
 
 ### 学习档案
 
 ```bash
 node skills/gwy-profile/scripts/profile.mjs check --name "张三"
-node skills/gwy-profile/scripts/profile.mjs create --name "张三" --exam shengkao --region 广东 --identity working
+node skills/gwy-profile/scripts/profile.mjs create --name "张三" \
+  --exam shengkao --region 广东 --identity working \
+  --target-date 2027-03-15 --daily-minutes 120 --goal "行测 70 分"
 node skills/gwy-profile/scripts/profile.mjs stats --name "张三"
 ```
 
@@ -221,6 +560,34 @@ node skills/gwy-profile/scripts/profile.mjs stats --name "张三"
 node skills/gwy-grade/scripts/grade.mjs --type objective --correct "ABD" --user "a,b,d"
 ```
 
+### 导出复习资料
+
+```bash
+# 1. 先导出 Markdown
+node skills/gwy-export/scripts/export-markdown.mjs \
+  --title "图形推理总结" --input output/.tmp/note.md
+
+# 2. 再转 HTML（默认离线包）
+node skills/gwy-export/scripts/convert-md-to-html.mjs \
+  --input output/图形推理总结-2026-12-12-10-30-00Z.md
+
+# 3. 需要单文件时内联
+node skills/gwy-export/scripts/inline-html.mjs \
+  --input output/图形推理总结-2026-12-12-10-30-00Z.html
+```
+
+### 素材积累
+
+> 帮我整理基层治理主题的素材，按政策、案例、数据、观点各给我一条，标注来源，再示范怎么用进大作文分论点。
+
+代理会生成素材卡，说明适用题型和使用位置，并提醒你核实时效和来源。
+
+### 面试模拟
+
+> 帮我模拟广东省考结构化面试，一道综合分析题，我答完你追问两个问题并点评。
+
+代理会按审题、内容、结构、表达、时间五维点评，并给下一次训练动作。
+
 ---
 
 ## 项目结构
@@ -228,27 +595,41 @@ node skills/gwy-grade/scripts/grade.mjs --type objective --correct "ABD" --user 
 ```text
 .
 ├─ skills/                     # 用户真正需要的全部内容
-│  ├─ gwy-coach/
+│  ├─ gwy-plan/                # 学情诊断、目标定位、计划与调整
 │  │  ├─ SKILL.md
-│  │  └─ references/           # 路由表、计划模板、13 张角色卡
-│  ├─ gwy-explain-question/
+│  │  └─ references/           # 诊断表、计划模板、调整规则、考试流程、资料选择、4 张经验卡
+│  ├─ gwy-tutor/               # 考点精讲
 │  │  ├─ SKILL.md
-│  │  └─ references/           # QuestionArtifact 契约、科目讲解手册
-│  ├─ gwy-profile/
+│  │  └─ references/           # 路由、知识地图、考试语境、输出规范、9 张角色卡
+│  ├─ gwy-explain/             # 题目精讲
 │  │  ├─ SKILL.md
-│  │  ├─ references/
+│  │  └─ references/           # 题面契约、分科目讲解手册
+│  ├─ gwy-grade/               # 判分与批改
+│  │  ├─ SKILL.md
+│  │  ├─ references/           # 客观题、主观题、批改话术
+│  │  ├─ scripts/grade.mjs
+│  │  └─ tests/
+│  ├─ gwy-review/              # 复盘与错题管理
+│  │  ├─ SKILL.md
+│  │  ├─ references/           # 错题本、模考复盘、复盘周期
+│  │  ├─ scripts/review.mjs
+│  │  └─ tests/
+│  ├─ gwy-material/            # 申论与面试素材
+│  │  ├─ SKILL.md
+│  │  └─ references/           # 素材卡、主题库、用法、来源
+│  ├─ gwy-interview/           # 面试训练
+│  │  ├─ SKILL.md
+│  │  └─ references/           # 题型、模拟、评分、无领导
+│  ├─ gwy-profile/             # 学习档案
+│  │  ├─ SKILL.md
+│  │  ├─ references/schema.md
 │  │  ├─ scripts/profile.mjs
 │  │  └─ tests/
-│  ├─ gwy-grade/
-│  ├─ gwy-export-markdown/
-│  ├─ gwy-export-html/
-│  │  └─ scripts/
-│  │     ├─ convert-md-to-html.mjs
-│  │     └─ vendor/            # 打包好的渲染器 + 离线运行时库
-│  └─ gwy-inline-html/
-│     └─ scripts/
-│        ├─ inline-html.mjs
-│        └─ vendor/
+│  └─ gwy-export/              # 学习资料导出
+│     ├─ SKILL.md
+│     ├─ references/           # Markdown、HTML、内联、扩展语法
+│     ├─ scripts/              # 三个入口脚本 + vendor 渲染器/运行时
+│     └─ tests/
 ├─ tools/                      # 仓库内部开发工具，不随技能运行
 │  ├─ build-vendor.mjs         # 重新打包渲染器与运行时库
 │  ├─ validate.mjs             # 技能规范 / 自包含校验
@@ -276,7 +657,7 @@ npm test             # 运行技能内测试
 npm run check        # validate + test（提交前必跑）
 ```
 
-`gwy-export-html` 和 `gwy-inline-html` 的 `scripts/vendor/` 是构建产物，已提交到仓库，普通用户不需要安装依赖。
+`gwy-export` 的 `scripts/vendor/` 是构建产物，已提交到仓库，普通用户不需要安装依赖。
 
 ---
 
@@ -310,7 +691,7 @@ npm run check        # validate + test（提交前必跑）
 ```
 
 - type：`feat` `fix` `docs` `refactor` `test` `chore` `perf` `build` `ci`
-- scope：模块名，如 `coach` `export-html` `profile` `release`
+- scope：模块名，如 `plan` `tutor` `explain` `grade` `review` `export` `release`
 - 一个提交只做一件事；禁止 `update`、`fix bug` 之类无意义信息
 - 第三方贡献必须签名：`git commit -s`（DCO）
 
@@ -346,7 +727,7 @@ npm run check        # validate + test（提交前必跑）
 提交 PR 即表示你同意以 AGPL-3.0-only 授权你的贡献，并确认你拥有所提交代码的版权或相应授权。提交时请签名：
 
 ```bash
-git commit -s -m "fix(export-html): handle missing local image"
+git commit -s -m "fix(export): handle missing local image"
 ```
 
 ### 发布规则（每次提交都要 tag + release）

@@ -25,7 +25,7 @@ const EXAM_LABELS = {
   shiyedanwei: "事业单位",
 };
 
-const VALID_IDENTITIES = new Set(["working", "campus"]);
+const VALID_IDENTITIES = new Set(["working", "campus", "fulltime", "other"]);
 
 function out(payload, code = 0) {
   process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
@@ -127,7 +127,42 @@ function normalizeIdentity(raw) {
   if (raw === undefined || raw === null || raw === "" || raw === "unset") return null;
   const value = String(raw).trim();
   if (!VALID_IDENTITIES.has(value)) {
-    throw new Error(`无效身份 "${value}"。可选：working、campus、unset`);
+    throw new Error(`无效身份 "${value}"。可选：working、campus、fulltime、other、unset`);
+  }
+  return value;
+}
+
+function normalizeTargetDate(raw) {
+  if (raw === undefined || raw === null || raw === "" || raw === "unset") return null;
+  if (raw === true) throw new Error("--target-date 需要提供 YYYY-MM-DD 日期");
+  const value = String(raw).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new Error(`无效考试日期 "${value}"，请使用 YYYY-MM-DD`);
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    throw new Error(`无效考试日期 "${value}"，请使用真实日期`);
+  }
+  return value;
+}
+
+function normalizeDailyMinutes(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (raw === true) throw new Error("--daily-minutes 需要提供 15–720 之间的整数");
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 15 || value > 720) {
+    throw new Error(`无效每日时长 "${raw}"，请提供 15–720 之间的整数分钟`);
+  }
+  return value;
+}
+
+function normalizeGoal(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (raw === true) throw new Error("--goal 需要提供目标内容");
+  const value = String(raw).trim();
+  if (!value) return null;
+  if (value.length > 200) {
+    throw new Error("目标描述不能超过 200 字");
   }
   return value;
 }
@@ -140,7 +175,17 @@ function formatExamTypes(types) {
 function formatIdentity(identity) {
   if (identity === "working") return "在职";
   if (identity === "campus") return "应届";
+  if (identity === "fulltime") return "全职备考";
+  if (identity === "other") return "其他";
   return "未设置";
+}
+
+function formatTargetDate(targetDate) {
+  return targetDate || "未设置";
+}
+
+function formatDailyMinutes(dailyMinutes) {
+  return dailyMinutes ? `${dailyMinutes} 分钟` : "未设置";
 }
 
 function migrateProfile(raw, fallbackId) {
@@ -168,7 +213,18 @@ function migrateProfile(raw, fallbackId) {
     return { status: "blocked", reason: error.message };
   }
 
-  const identity = raw.identity === "working" || raw.identity === "campus" ? raw.identity : null;
+  let targetDate = null;
+  let dailyMinutes = null;
+  let goal = null;
+  try {
+    targetDate = normalizeTargetDate(raw.targetDate ?? null);
+    dailyMinutes = normalizeDailyMinutes(raw.dailyMinutes ?? null);
+    goal = normalizeGoal(raw.goal ?? null);
+  } catch (error) {
+    return { status: "blocked", reason: error.message };
+  }
+
+  const identity = VALID_IDENTITIES.has(raw.identity) ? raw.identity : null;
   let studyPlan = null;
   if (raw.studyPlan && typeof raw.studyPlan === "object" && typeof raw.studyPlan.content === "string" && typeof raw.studyPlan.createdAt === "string") {
     studyPlan = { content: raw.studyPlan.content, createdAt: raw.studyPlan.createdAt };
@@ -180,7 +236,7 @@ function migrateProfile(raw, fallbackId) {
   return {
     status: "ok",
     profile: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       profileVersion: typeof raw.profileVersion === "number" ? raw.profileVersion : 0,
       id: safeId || (fallbackId && /^[A-Za-z0-9._-]+$/.test(fallbackId) ? fallbackId : randomUUID()),
       name: raw.name.trim(),
@@ -188,6 +244,9 @@ function migrateProfile(raw, fallbackId) {
       identity,
       examTypes,
       region,
+      targetDate,
+      dailyMinutes,
+      goal,
       studyPlan,
     },
   };
@@ -281,7 +340,7 @@ function checkName(root, name) {
 
 function buildProfile(input) {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     profileVersion: 0,
     id: randomUUID(),
     name: input.name.trim(),
@@ -289,6 +348,9 @@ function buildProfile(input) {
     identity: normalizeIdentity(input.identity),
     examTypes: normalizeExamTypes(input.exam),
     region: normalizeRegion(input.region),
+    targetDate: normalizeTargetDate(input.targetDate),
+    dailyMinutes: normalizeDailyMinutes(input.dailyMinutes),
+    goal: normalizeGoal(input.goal),
     studyPlan: null,
   };
 }
@@ -313,6 +375,9 @@ function summarize(profile) {
     `身份：${formatIdentity(profile.identity)}`,
     `考试类型：${formatExamTypes(profile.examTypes)}`,
     `地区：${profile.region || "未设置"}`,
+    `考试日期：${formatTargetDate(profile.targetDate)}`,
+    `每日可投入：${formatDailyMinutes(profile.dailyMinutes)}`,
+    `目标：${profile.goal || "未设置"}`,
     `学习计划：${plan}`,
   ].join("\n");
 }
@@ -350,7 +415,15 @@ function main() {
           out({ ok: true, action, status: "exists", message: `名字 "${name}" 已存在，请选择加载、换名或覆盖`, profile: availability.profile });
           return;
         }
-        const profile = buildProfile({ name, exam: options.exam, region: options.region, identity: options.identity });
+        const profile = buildProfile({
+          name,
+          exam: options.exam,
+          region: options.region,
+          identity: options.identity,
+          targetDate: options["target-date"],
+          dailyMinutes: options["daily-minutes"],
+          goal: options.goal,
+        });
         saveProfile(root, profile);
         saveNameClaim(root, profile.name, "claimed", profile.id);
         out({ ok: true, action, status: "created", message: `已创建档案：${profile.name}\n${summarize(profile)}`, profile });
@@ -371,7 +444,15 @@ function main() {
           fail(action, `用户 "${name}" 不存在`);
           return;
         }
-        const profile = buildProfile({ name, exam: options.exam, region: options.region, identity: options.identity });
+        const profile = buildProfile({
+          name,
+          exam: options.exam,
+          region: options.region,
+          identity: options.identity,
+          targetDate: options["target-date"],
+          dailyMinutes: options["daily-minutes"],
+          goal: options.goal,
+        });
         saveProfile(root, profile);
         saveNameClaim(root, profile.name, "claimed", profile.id);
         out({ ok: true, action, status: "created", message: `已创建档案：${profile.name}\n${summarize(profile)}`, profile });
@@ -428,6 +509,27 @@ function main() {
             changes.push(`身份→${formatIdentity(identity)}`);
           }
         }
+        if (options["target-date"] !== undefined) {
+          const targetDate = normalizeTargetDate(options["target-date"]);
+          if (targetDate !== profile.targetDate) {
+            profile.targetDate = targetDate;
+            changes.push(`考试日期→${formatTargetDate(targetDate)}`);
+          }
+        }
+        if (options["daily-minutes"] !== undefined) {
+          const dailyMinutes = normalizeDailyMinutes(options["daily-minutes"]);
+          if (dailyMinutes !== profile.dailyMinutes) {
+            profile.dailyMinutes = dailyMinutes;
+            changes.push(`每日可投入→${formatDailyMinutes(dailyMinutes)}`);
+          }
+        }
+        if (options.goal !== undefined) {
+          const goal = normalizeGoal(options.goal);
+          if (goal !== profile.goal) {
+            profile.goal = goal;
+            changes.push(`目标→${goal || "未设置"}`);
+          }
+        }
 
         if (changes.length === 0) {
           out({ ok: true, action, status: "unchanged", message: "没有需要更新的字段", profile });
@@ -472,7 +574,15 @@ function main() {
           return;
         }
         deleteProfile(root, availability.profile);
-        const profile = buildProfile({ name, exam: options.exam, region: options.region, identity: options.identity });
+        const profile = buildProfile({
+          name,
+          exam: options.exam,
+          region: options.region,
+          identity: options.identity,
+          targetDate: options["target-date"],
+          dailyMinutes: options["daily-minutes"],
+          goal: options.goal,
+        });
         saveProfile(root, profile);
         saveNameClaim(root, profile.name, "claimed", profile.id);
         out({ ok: true, action, status: "overwritten", message: `已覆盖档案：${profile.name}`, profile });
@@ -487,6 +597,9 @@ function main() {
             identity: formatIdentity(item.profile.identity),
             examTypes: formatExamTypes(item.profile.examTypes),
             region: item.profile.region || "未设置",
+            targetDate: item.profile.targetDate || "未设置",
+            dailyMinutes: item.profile.dailyMinutes || null,
+            goal: item.profile.goal || null,
             hasStudyPlan: Boolean(item.profile.studyPlan),
           }));
         out({ ok: true, action, status: "listed", message: `共 ${items.length} 份档案`, profiles: items });
