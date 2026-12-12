@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin.json",
   "name": "ai-agent-gwy",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "公务员/事业单位考试通用 Agent Skills 合集：知识点总结、题目讲解、学习计划、状元视角、用户档案、判题与 Markdown / HTML 导出。",
   "author": {
     "name": "jiangqiang"

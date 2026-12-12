@@ -1,6 +1,6 @@
 {
   "name": "ai-agent-gwy",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "公务员/事业单位考试通用 Agent Skills 合集。可通过 npx skills add 安装到任意支持 Agent Skills 规范的 AI 代理。",
