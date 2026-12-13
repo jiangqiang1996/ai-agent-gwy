@@ -10,6 +10,8 @@
 - 学习档案、错题本只保存在本地 `data/`，不上传、不联网
 - 内置 HTML 渲染器与运行时库，无需 `npm install` 即可导出离线网页
 
+> **姊妹项目：AI Agent Exam Skills** —— 如果你准备的是软考、法考、CPA、教资、建造师、医考、药师、经济师、社工、CATTI 等职业资格考试，请使用 [ai-agent-exam](https://github.com/jiangqiang1996/ai-agent-exam)。安装方式相同：`npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git`。
+
 ---
 
 ## 学习闭环
@@ -829,6 +831,37 @@ git commit -s -m "fix(export): handle missing local image"
 
 ---
 
+## 姊妹项目：AI Agent Exam Skills
+
+> 仓库地址：[github.com/jiangqiang1996/ai-agent-exam](https://github.com/jiangqiang1996/ai-agent-exam)
+
+如果你准备的不是公考，而是**职业资格考试**，可以看看作者的另一套技能 **AI Agent Exam Skills**。它沿用本项目的学习闭环、自包含技能结构、安装方式和本地数据约定，面向软考、法考、CPA、税务师、教师资格、建造师、执业医师/药师/护士、经济师、社工、CATTI、银行/国企招聘等考试。
+
+覆盖范围包括：
+
+- **计算机与软件**：软考（初级/中级/高级）、计算机等级、厂商认证
+- **法律**：法考客观题/主观题、企业合规
+- **财会金融**：CPA、税务师、会计职称、经济师、审计师、统计师、证券/基金/银行从业
+- **教师教育**：教师资格笔试/面试、教师招聘、普通话
+- **建筑工程**：一/二级建造师、造价、监理、消防、安全、建筑师
+- **医药卫生**：执业医师、执业药师、护士执业、卫生资格
+- **管理社科**：社工、人力资源管理师、导游、专利代理师、出版专业
+- **语言翻译**：CATTI 笔译/口译、翻译资格
+
+它同样包含 10 个技能：学情诊断与规划、考点精讲、题目精讲、判分批改、复盘错题、题库与每日刷题、主观题/论文/面试素材、面试与实操训练、学习档案、资料导出。
+
+```bash
+# 安装全部技能
+npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git
+
+# 只装一个技能
+npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git --skill exam-plan -a claude-code
+```
+
+两套项目面向的考试不同，**不要混装同一类触发词的技能**，以免代理误判。公考、事业单位、公务员招录继续使用本项目；其他职业资格考试使用 AI Agent Exam Skills。
+
+---
+
 ## 作者的另一款开源软件：墨灵 InkMind
 
 > 仓库地址：[github.com/jiangqiang1996/InkMind](https://github.com/jiangqiang1996/InkMind)
@@ -850,6 +883,7 @@ git commit -s -m "fix(export): handle missing local image"
 ## 相关链接
 
 - 代码仓库：[github.com/jiangqiang1996/ai-agent-gwy](https://github.com/jiangqiang1996/ai-agent-gwy)
+- 职业资格考试姊妹项目：[github.com/jiangqiang1996/ai-agent-exam](https://github.com/jiangqiang1996/ai-agent-exam)
 - 墨灵 InkMind（AI 辅助小说创作）：[github.com/jiangqiang1996/InkMind](https://github.com/jiangqiang1996/InkMind)
 - Agent Skills 规范：[agentskills.io/specification](https://agentskills.io/specification)
 - 技能安装 CLI：[skills](https://www.npmjs.com/package/skills)
