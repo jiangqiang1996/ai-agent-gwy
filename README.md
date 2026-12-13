@@ -10,7 +10,7 @@
 - 学习档案、错题本只保存在本地 `data/`，不上传、不联网
 - 内置 HTML 渲染器与运行时库，无需 `npm install` 即可导出离线网页
 
-> **姊妹项目：AI Agent Exam Skills** —— 如果你准备的是软考、法考、CPA、教资、建造师、医考、药师、经济师、社工、CATTI 等职业资格考试，请使用 [ai-agent-exam](https://github.com/jiangqiang1996/ai-agent-exam)。安装方式相同：`npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git`。
+> **过渡期说明：本项目功能已并入 [AI Agent Exam Skills](https://github.com/jiangqiang1996/ai-agent-exam)** —— 新项目已覆盖公务员、事业单位、国企、职业资格等全部考试，并包含本项目的公考/事业单位功能。新用户请优先使用新项目；本项目仅作为过渡期项目保留。安装方式相同：`npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git`。
 
 ---
 
@@ -831,15 +831,17 @@ git commit -s -m "fix(export): handle missing local image"
 
 ---
 
-## 姊妹项目：AI Agent Exam Skills
+## 主项目：AI Agent Exam Skills（本项目进入过渡期）
 
 > 仓库地址：[github.com/jiangqiang1996/ai-agent-exam](https://github.com/jiangqiang1996/ai-agent-exam)
 
-如果你准备的不是公考，而是**职业资格考试**，可以看看作者的另一套技能 **AI Agent Exam Skills**。它沿用本项目的学习闭环、自包含技能结构、安装方式和本地数据约定，面向软考、法考、CPA、税务师、教师资格、建造师、执业医师/药师/护士、经济师、社工、CATTI、银行/国企招聘等考试。
+**AI Agent Exam Skills** 是作者考试技能的主项目，已经包含本项目的公考/事业单位功能，并扩展到国企招聘、软考、法考、CPA、税务师、教师资格、建造师、执业医师/药师/护士、经济师、社工、CATTI、银行/国企招聘等考试。
 
 覆盖范围包括：
 
-- **计算机与软件**：软考（初级/中级/高级）、计算机等级、厂商认证
+- **公职招录**：国考、省考、选调生、事业单位联考/单招、军队文职
+- **国企招聘**：国家电网、南方电网、烟草、铁路、石油石化、运营商、金融、建筑、军工等
+- **计算机与软件**：软考（初级/中级/高级）、计算机等级、通信工程师、厂商认证
 - **法律**：法考客观题/主观题、企业合规
 - **财会金融**：CPA、税务师、会计职称、经济师、审计师、统计师、证券/基金/银行从业
 - **教师教育**：教师资格笔试/面试、教师招聘、普通话
@@ -847,19 +849,23 @@ git commit -s -m "fix(export): handle missing local image"
 - **医药卫生**：执业医师、执业药师、护士执业、卫生资格
 - **管理社科**：社工、人力资源管理师、导游、专利代理师、出版专业
 - **语言翻译**：CATTI 笔译/口译、翻译资格
-- **行业招聘**：银行、国企、医院、教师招聘、军队文职等笔试与面试
 
-它同样包含 10 个技能：学情诊断与规划、考点精讲、题目精讲、判分批改、复盘错题、题库与每日刷题、主观题/论文/面试素材、面试与实操训练、学习档案、资料导出。
+它同样包含 10 个技能：学情诊断与规划（含选岗）、考点精讲、题目精讲、判分批改、复盘错题、题库与每日刷题、申论/综应/论文/面试素材、面试与实操训练、学习档案、资料导出。
 
 ```bash
-# 安装全部技能
+# 安装全部技能（推荐新用户使用）
 npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git
 
 # 只装一个技能
 npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git --skill exam-plan -a claude-code
 ```
 
-两套项目面向的考试不同，**不要混装同一类触发词的技能**，以免代理误判。公考、事业单位、公务员招录继续使用本项目；其他职业资格考试使用 AI Agent Exam Skills。
+**迁移建议**：
+
+1. 新用户直接安装 AI Agent Exam Skills，不要再安装本项目。
+2. 老用户可以保留本项目一段时间，但不要同时启用两套同类技能，以免代理误判触发词。
+3. 迁移时先卸载本项目的 `gwy-*` 技能，再安装新项目的 `exam-*` 技能；两套项目的数据目录兼容，学习档案和错题本可按原有路径继续读取。
+4. 本项目后续只做过渡期维护，新功能统一在新项目开发。
 
 ---
 
@@ -884,7 +890,7 @@ npx skills add https://github.com/jiangqiang1996/ai-agent-exam.git --skill exam-
 ## 相关链接
 
 - 代码仓库：[github.com/jiangqiang1996/ai-agent-gwy](https://github.com/jiangqiang1996/ai-agent-gwy)
-- 职业资格考试姊妹项目：[github.com/jiangqiang1996/ai-agent-exam](https://github.com/jiangqiang1996/ai-agent-exam)
+- 全考试主项目（含公考/事业单位/国企）：[github.com/jiangqiang1996/ai-agent-exam](https://github.com/jiangqiang1996/ai-agent-exam)
 - 墨灵 InkMind（AI 辅助小说创作）：[github.com/jiangqiang1996/InkMind](https://github.com/jiangqiang1996/InkMind)
 - Agent Skills 规范：[agentskills.io/specification](https://agentskills.io/specification)
 - 技能安装 CLI：[skills](https://www.npmjs.com/package/skills)
